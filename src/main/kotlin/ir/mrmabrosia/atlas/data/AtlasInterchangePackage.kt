@@ -56,6 +56,7 @@ class AtlasInterchangePackage(
                     statement.executeQuery("SELECT relative_path FROM books").use { rows ->
                         while (rows.next()) {
                             val relative = safeRelativePath(rows.getString(1))
+                            require(relative.startsWith("library/")) { "A book path is outside the library folder." }
                             val file = appDirectory.resolve(relative).normalize()
                             require(file.startsWith(appDirectory.normalize()) && Files.isRegularFile(file)) {
                                 "A library file is missing: $relative"
@@ -153,6 +154,7 @@ class AtlasInterchangePackage(
                             return@forEach
                         }
                         val oldPath = safeRelativePath(row[4])
+                        require(oldPath.startsWith("library/")) { "A book path is outside the library folder." }
                         val source = staging.resolve(oldPath).normalize()
                         require(source.startsWith(staging) && Files.isRegularFile(source)) {
                             "A book file is missing from the package: $oldPath"

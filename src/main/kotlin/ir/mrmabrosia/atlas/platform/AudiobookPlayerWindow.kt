@@ -142,7 +142,7 @@ object AudiobookPlayerWindow {
                     player = created
                     created.setOnReady {
                         durationMs = created.totalDuration.toMillis().takeIf { it.isFinite() } ?: 0.0
-                        if (resumeAt > 0 && durationMs > 0) created.seek(Duration.millis(resumeAt.coerceAtMost(durationMs)))
+                        if (resumeAt > 0 && durationMs > 0) created.seek(Duration.millis(resumeAt.toDouble().coerceAtMost(durationMs)))
                         SwingUtilities.invokeLater {
                             if (closed) return@invokeLater
                             status.text = if (resumeAt > 0) "Ready — previous position restored" else "Ready to play"

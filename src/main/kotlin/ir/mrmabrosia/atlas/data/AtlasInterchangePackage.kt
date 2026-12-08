@@ -61,7 +61,7 @@ class AtlasInterchangePackage(
                             require(file.startsWith(appDirectory.normalize()) && Files.isRegularFile(file)) {
                                 "A library file is missing: $relative"
                             }
-                            zip.putNextEntry(ZipEntry(relative.replace('\\\\', '/')))
+                            zip.putNextEntry(ZipEntry(relative.replace(92.toChar(), '/')))
                             Files.newInputStream(file).use { it.copyTo(zip) }
                             zip.closeEntry()
                         }
@@ -164,7 +164,7 @@ class AtlasInterchangePackage(
                         Files.createDirectories(libraryDirectory)
                         val destination = libraryDirectory.resolve("${UUID.randomUUID()}-${source.fileName}")
                         Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES)
-                        createdFiles += destination
+                        createdFiles.add(destination)
                         val newRelativePath = "library/${destination.fileName}"
                         connection.prepareStatement(
                             "INSERT INTO books(id,title,author,format,relative_path,added_at,last_opened_at) VALUES(?,?,?,?,?,?,?)"
@@ -275,7 +275,7 @@ class AtlasInterchangePackage(
     }
 
     private fun safeRelativePath(value: String): String {
-        val normalized = value.replace('\\\\', '/')
+        val normalized = value.replace(92.toChar(), '/')
         require(!normalized.startsWith("/") && !Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
             "The package contains an absolute path."
         }

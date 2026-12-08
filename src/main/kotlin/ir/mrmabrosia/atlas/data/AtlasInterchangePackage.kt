@@ -95,8 +95,8 @@ class AtlasInterchangePackage(
                 require(entries <= MAX_ENTRIES) { "The package contains too many entries." }
                 val name = entry.name
                 if (name != "manifest.properties" && !name.startsWith("data/")) {
-                    safeRelativePath(name)
-                    require(name.startsWith("library/")) { "The package contains an unexpected file path." }
+                    val archivePath = safeRelativePath(name.removeSuffix("/"))
+                    require(archivePath.startsWith("library/")) { "The package contains an unexpected file path." }
                 }
                 if (!entry.isDirectory) {
                     totalBytes += entry.size.coerceAtLeast(0)

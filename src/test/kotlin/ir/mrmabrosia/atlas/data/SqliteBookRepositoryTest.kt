@@ -4,6 +4,7 @@ import ir.mrmabrosia.atlas.domain.Book
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 class SqliteBookRepositoryTest {
     @Test
@@ -52,6 +53,33 @@ class SqliteBookRepositoryTest {
 
             repository.deleteNote(note.id)
             assertEquals(emptyList(), repository.notes())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+
+    @Test
+    fun `reading progress bookmarks and highlights persist`() {
+        val root = Files.createTempDirectory("atlas-reader-data-test")
+        try {
+            val repository = SqliteBookRepository(AtlasDatabase.open(root.resolve("atlas.db")))
+            repository.insert(Book("reader-1", "Reader", "Author", "EPUB", "library/reader.epub", 1))
+            val progress = ir.mrmabrosia.atlas.reader.ReaderProgress("reader-1", "page:4", 0.4, 10)
+            repository.saveReadingProgress(progress)
+            assertEquals(progress, repository.readingProgress("reader-1"))
+
+            val bookmark = ir.mrmabrosia.atlas.domain.ReadingBookmark("mark-1", "reader-1", "page:4", "Important", 11)
+            repository.saveBookmark(bookmark)
+            assertEquals(listOf(bookmark), repository.bookmarks("reader-1"))
+            repository.deleteBookmark(bookmark.id)
+            assertEquals(emptyList(), repository.bookmarks("reader-1"))
+
+            val highlight = ir.mrmabrosia.atlas.domain.ReadingHighlight("highlight-1", "reader-1", "page:4", "A meaningful passage", "Remember this", 12)
+            repository.saveHighlight(highlight)
+            assertEquals(listOf(highlight), repository.highlights("reader-1"))
+            repository.deleteHighlight(highlight.id)
+            assertEquals(emptyList(), repository.highlights("reader-1"))
         } finally {
             root.toFile().deleteRecursively()
         }

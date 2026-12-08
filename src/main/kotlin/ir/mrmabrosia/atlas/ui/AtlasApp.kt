@@ -179,7 +179,7 @@ private fun openBook(book: Book, library: LibraryService, showText: (String, Str
             showText(PdfTextReader().read(file), book.title, emptyList())
         } else if (book.format == "CBZ") {
             CbzReaderWindow.open(file, book.title)
-        } else if (book.format == "MP3") {
+        } else if (book.format in setOf("MP3", "M4A", "M4B")) {
             AudiobookPlayerWindow.open(file, book.title)
         } else if (Desktop.isDesktopSupported()) {
             Desktop.getDesktop().open(file.toFile())

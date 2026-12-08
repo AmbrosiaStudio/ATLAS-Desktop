@@ -152,6 +152,10 @@ private fun openBook(book: Book, library: LibraryService, showText: (String, Str
             showText(Files.readString(file), book.title)
         } else if (book.format == "EPUB") {
             showText(EpubTextReader().read(file), book.title)
+        } else if (book.format == "FB2") {
+            showText(Fb2TextReader().read(file), book.title)
+        } else if (book.format == "PDF") {
+            showText(PdfTextReader().read(file), book.title)
         } else if (Desktop.isDesktopSupported()) {
             Desktop.getDesktop().open(file.toFile())
         } else {

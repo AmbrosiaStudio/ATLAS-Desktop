@@ -53,6 +53,11 @@ class AtlasInterchangePackageTest {
             assertEquals("Selected passage", target.highlights("book-1").single().selectedText)
             assertEquals("Favorites", target.collections().single().name)
             assertEquals(listOf("book-1"), target.booksInCollection(target.collections().single().id).map { it.id })
+            val repeatedImport = AtlasInterchangePackage(targetDb, targetDirectory).import(packageFile)
+            assertEquals(0, repeatedImport.books)
+            assertEquals(0, repeatedImport.notes)
+            assertEquals(0, repeatedImport.bookmarks)
+            assertEquals(1, target.all().size)
         } finally {
             root.toFile().deleteRecursively()
         }

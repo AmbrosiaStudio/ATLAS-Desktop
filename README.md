@@ -10,9 +10,10 @@ ATLAS Desktop is the Windows-first desktop companion to ATLAS for Android. It ha
 - SQLite catalogue with additive, startup-safe schema creation; existing `.atlas/atlas.db` and imported library paths are preserved.
 - Multi-file import with duplicate-safe generated storage names, metadata extraction for EPUB/FB2, and rollback of copied files when catalogue insertion fails.
 - Real user-created collections with add/remove/delete operations.
+- Local Writing Studio with create, edit, autosaved-on-demand, and delete notes stored in SQLite.
 - Search by title, author, and format; recently opened items.
 - Built-in text view for TXT/Markdown and an offline EPUB text reader that follows the EPUB spine order.
-- Portable backup archive for the SQLite catalogue and imported library, with validation and staged restore.
+- Portable backup archive for the SQLite catalogue and imported library, with validation and staged restore. Writing notes are included automatically because they live in the catalogue.
 - Local-only reading data tables for progress, bookmarks, and highlights.
 
 ## Technology

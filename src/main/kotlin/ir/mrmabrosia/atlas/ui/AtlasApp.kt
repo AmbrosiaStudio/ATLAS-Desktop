@@ -280,13 +280,13 @@ private fun ReaderDialog(
                                 TextButton(onClick = { page = item.location.removePrefix("page:").toIntOrNull()?.minus(1)?.coerceIn(0, pages.lastIndex) ?: page }) {
                                     Text("🔖 ${item.label} · ${item.location}")
                                 }
-                                TextButton(onClick = { repository.deleteBookmark(item.id); bookmarks = repository.bookmarks(book.id) }) { Text("Remove") }
+                                TextButton(onClick = { repository.deleteBookmark(item.id); book?.let { bookmarks = repository.bookmarks(it.id) } }) { Text("Remove") }
                             }
                         }
                         highlights.forEach { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.selectedText.take(70), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { repository.deleteHighlight(item.id); highlights = repository.highlights(book.id) }) { Text("Remove") }
+                                TextButton(onClick = { repository.deleteHighlight(item.id); book?.let { highlights = repository.highlights(it.id) } }) { Text("Remove") }
                             }
                         }
                     }

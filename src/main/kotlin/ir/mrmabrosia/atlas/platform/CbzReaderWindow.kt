@@ -5,7 +5,6 @@ import java.awt.Dimension
 import java.awt.Image
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
-import java.io.Closeable
 import java.nio.file.Path
 import java.util.zip.ZipFile
 import javax.imageio.ImageIO
@@ -23,7 +22,7 @@ object CbzReaderWindow {
         SwingUtilities.invokeLater {
             val archive = runCatching { ZipFile(path.toFile()) }.getOrElse { return@invokeLater }
             val entries = archive.entries().asSequence()
-                .filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp") }
+                .filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "png", "gif", "bmp") }
                 .sortedBy { naturalKey(it.name) }
                 .toList()
             if (entries.isEmpty()) {
@@ -38,7 +37,7 @@ object CbzReaderWindow {
             val next = JButton("Next →")
             fun render() {
                 val entry = entries[index]
-                val bitmap = archive.getInputStream(entry).use(ImageIO::read)
+                val bitmap = archive.getInputStream(entry).use { ImageIO.read(it) }
                 if (bitmap == null) {
                     image.icon = null
                     image.text = "This image could not be decoded."

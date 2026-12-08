@@ -55,7 +55,7 @@ Importing copies supported files into the ATLAS library. Original source files a
 
 EPUB, PDF, TXT, Markdown, FB2, CBZ, MP3, M4A, M4B, FLAC, and OGG.
 
-EPUB now opens in the built-in offline text reader. It follows the publication spine and extracts XHTML text; advanced pagination, images, table-of-contents navigation, bookmarks/highlights UI, and typography controls remain in the next reader iteration. TXT and Markdown open in the built-in text view. Other formats are handed to the operating system's default application until dedicated reader adapters are implemented.
+EPUB opens offline in spine order; FB2 opens through a hardened XML text extractor; PDF opens through PDFBox with file, page, and character limits. TXT and Markdown open in the built-in text view. The current built-in readers are text-first: EPUB pagination, embedded images, TOC UI, and reader-side bookmark/highlight controls remain follow-up work. Scanned PDFs require OCR and show a text-unavailable notice; CBZ and audiobook playback still use the operating system's default application.
 
 ## Interoperability
 

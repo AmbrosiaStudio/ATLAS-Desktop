@@ -1,0 +1,46 @@
+package ir.mrmabrosia.atlas.data
+
+import ir.mrmabrosia.atlas.domain.Book
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class SqliteBookRepositoryTest {
+    @Test
+    fun `collections persist membership and cascade on delete`() {
+        val root = Files.createTempDirectory("atlas-sqlite-test")
+        try {
+            val database = AtlasDatabase.open(root.resolve("atlas.db"))
+            val repository = SqliteBookRepository(database)
+            val book = Book("book-1", "The Book", "A. Writer", "EPUB", "library/book.epub", 1)
+            repository.insert(book)
+
+            val collection = repository.createCollection("Favorites")
+            repository.addBookToCollection(collection.id, book.id)
+            assertEquals(1, repository.collections().single().bookCount)
+            assertEquals(listOf(book.id), repository.booksInCollection(collection.id).map { it.id })
+
+            repository.removeBookFromCollection(collection.id, book.id)
+            assertEquals(0, repository.collections().single().bookCount)
+            repository.addBookToCollection(collection.id, book.id)
+            repository.deleteCollection(collection.id)
+            assertEquals(emptyList(), repository.collections())
+            assertEquals(1, repository.count())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `search treats wildcard characters as literal input`() {
+        val root = Files.createTempDirectory("atlas-sqlite-test")
+        try {
+            val repository = SqliteBookRepository(AtlasDatabase.open(root.resolve("atlas.db")))
+            repository.insert(Book("1", "100% real", "Writer", "TXT", "library/a.txt", 1))
+            repository.insert(Book("2", "1000 real", "Writer", "TXT", "library/b.txt", 2))
+            assertEquals(listOf("100% real"), repository.search("%").map { it.title })
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+}

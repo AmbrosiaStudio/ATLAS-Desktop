@@ -139,6 +139,7 @@ class AtlasInterchangePackage(
             var importedHighlights = 0
             var importedProgress = 0
             val availableBookIds = mutableSetOf<String>()
+            val collectionIdMap = mutableMapOf<String, String>()
 
             database.connection().use { connection ->
                 connection.autoCommit = false
@@ -184,6 +185,14 @@ class AtlasInterchangePackage(
                             it.setString(1, row[0]); it.setString(2, row[1]); it.setLong(3, row[2].toLong())
                             importedCollections += it.executeUpdate()
                         }
+                        val resolvedId = connection.prepareStatement("SELECT id FROM collections WHERE id = ?").use {
+                            it.setString(1, row[0])
+                            it.executeQuery().use { result -> if (result.next()) result.getString(1) else null }
+                        } ?: connection.prepareStatement("SELECT id FROM collections WHERE name = ? COLLATE NOCASE").use {
+                            it.setString(1, row[1])
+                            it.executeQuery().use { result -> if (result.next()) result.getString(1) else null }
+                        }
+                        if (resolvedId != null) collectionIdMap[row[0]] = resolvedId
                     }
                     notes.forEach { row ->
                         connection.prepareStatement("INSERT OR IGNORE INTO writing_notes(id,title,body,created_at,updated_at) VALUES(?,?,?,?,?)").use {
@@ -212,9 +221,9 @@ class AtlasInterchangePackage(
                             importedHighlights += it.executeUpdate()
                         }
                     }
-                    memberships.filter { it[0] in collections.map { c -> c[0] }.toSet() && it[1] in availableBookIds }.forEach { row ->
+                    memberships.filter { it[0] in collectionIdMap && it[1] in availableBookIds }.forEach { row ->
                         connection.prepareStatement("INSERT OR IGNORE INTO collection_books(collection_id,book_id,added_at) VALUES(?,?,?)").use {
-                            it.setString(1, row[0]); it.setString(2, row[1]); it.setLong(3, row[2].toLong())
+                            it.setString(1, collectionIdMap.getValue(row[0])); it.setString(2, row[1]); it.setLong(3, row[2].toLong())
                             it.executeUpdate()
                         }
                     }

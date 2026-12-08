@@ -251,7 +251,7 @@ private fun ReaderDialog(
                     Button(onClick = {
                         if (book != null) {
                             repository.saveBookmark(ir.mrmabrosia.atlas.domain.ReadingBookmark(
-                                UUID.randomUUID().toString(), book.id, location, bookmarkLabel.ifBlank { "Page ${page + 1}" }, System.currentTimeMillis()
+                                UUID.randomUUID().toString(), book!!.id, location, bookmarkLabel.ifBlank { "Page ${page + 1}" }, System.currentTimeMillis()
                             ))
                             bookmarks = repository.bookmarks(book.id)
                             bookmarkLabel = ""

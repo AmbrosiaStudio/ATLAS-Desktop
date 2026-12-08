@@ -12,9 +12,12 @@ ATLAS Desktop is the Windows-first desktop companion to ATLAS for Android. It ha
 - Real user-created collections with add/remove/delete operations.
 - Local Writing Studio with create, edit, autosaved-on-demand, and delete notes stored in SQLite.
 - Search by title, author, and format; recently opened items.
-- Built-in text view for TXT/Markdown and an offline EPUB text reader that follows the EPUB spine order.
+- Built-in text view for TXT/Markdown and an offline EPUB 2/3 reader with spine-ordered chapters and parsed navigation-document / NCX contents.
 - Portable backup archive for the SQLite catalogue and imported library, with validation and staged restore. Writing notes are included automatically because they live in the catalogue.
 - Local-only reading data tables for progress, bookmarks, and highlights.
+- Internal CBZ page viewer with fit-to-window, zoom, page slider, and keyboard navigation.
+- MP3/M4A/M4B audiobook playback with seeking, playback speed, and per-file resume position.
+- Versioned `.atlaspack` import/export for books, notes, collections, bookmarks, highlights, reading progress, and copied library files.
 
 ## Technology
 
@@ -56,11 +59,11 @@ Importing copies supported files into the ATLAS library. Original source files a
 
 EPUB, PDF, TXT, Markdown, FB2, CBZ, MP3, M4A, M4B, FLAC, and OGG.
 
-EPUB opens offline in spine order; FB2 opens through a hardened XML text extractor; PDF opens through PDFBox with file, page, and character limits. TXT and Markdown open in the built-in text view. The current built-in readers are text-first: EPUB pagination, embedded images, TOC UI, and reader-side bookmark/highlight controls remain follow-up work. Scanned PDFs require OCR and show a text-unavailable notice; CBZ and audiobook playback still use the operating system's default application.
+EPUB opens offline with chapter navigation and text pagination; embedded EPUB images and complex fixed-layout publications are not rendered yet. FB2 opens through a hardened XML text extractor; PDF opens through PDFBox with file, page, and character limits. TXT and Markdown open in the built-in text view. CBZ uses the internal zoomable page viewer. MP3/M4A/M4B use the built-in audiobook player; FLAC and OGG continue to use the operating system's default application. Scanned PDFs require OCR and show a text-unavailable notice.
 
 ## Interoperability
 
-The desktop and Android applications remain separate products. The portable `ReaderProgress` model defines a stable, format-specific location and normalized progress value for a future offline ATLAS Library Package exchange. No cloud account, telemetry, or network sync is required.
+Desktop exports and imports a versioned `.atlaspack` ZIP package. Its normalized tables are documented in [the interchange format specification](docs/INTERCHANGE-PACKAGE.md). The Android counterpart must implement the same format before packages can be exchanged directly between platforms. No cloud account, telemetry, or network sync is required.
 
 ## Project principles
 
@@ -76,11 +79,11 @@ The desktop and Android applications remain separate products. The portable `Rea
 ## Reader and annotations
 
 - Text-first offline readers support EPUB, FB2, and selectable-text PDF. The desktop reading surface paginates long text and persists page progress.
-- EPUB contents navigation currently uses generated page navigation; a parsed EPUB navigation-document / NCX chapter table of contents is still pending.
+- EPUB contents navigation uses EPUB 3 navigation documents or EPUB 2 NCX labels and jumps to the corresponding chapter page. Embedded image rendering remains pending.
 - Bookmarks and highlights are stored locally per book and can be reviewed or removed from Reading Activity. Highlight text is entered in the reader's annotation field; automatic OS text-selection capture is not available yet.
-- CBZ archives open in an internal page viewer. MP3 audiobooks have built-in play/stop playback; other audiobook formats continue to use the operating system's default application.
+- CBZ archives open in an internal zoomable page viewer. MP3/M4A/M4B audiobooks have built-in playback, seeking, speed selection, and resume; FLAC/OGG remain external.
 - Writing Studio notes and reader annotations remain in the local SQLite database.
 
-## Offline transfer status
+## Offline transfer
 
-The desktop backup archive contains the local catalogue database and imported library files and can be used as a full desktop backup/restore. It is not yet the cross-platform ATLAS interchange format: Android and Desktop do not yet exchange a versioned, normalized package for books, notes, bookmarks, highlights, and reading progress. Do not treat a desktop backup as an Android import package.
+Use **Export library package** and **Import library package** in the sidebar to move a portable `.atlaspack` archive. The existing backup/restore service remains a full desktop backup and is not interchangeable with `.atlaspack`. Android support for the documented package format is a separate implementation task.

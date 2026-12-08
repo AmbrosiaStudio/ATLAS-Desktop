@@ -224,7 +224,7 @@ private fun ReaderDialog(
         text = {
             Column(Modifier.width(680.dp).height(590.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Box {
+                    androidx.compose.foundation.layout.Box {
                         TextButton(onClick = { showContents = true }) { Text("Contents") }
                         DropdownMenu(expanded = showContents, onDismissRequest = { showContents = false }) {
                             pages.forEachIndexed { index, _ ->

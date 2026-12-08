@@ -131,10 +131,10 @@ fun AtlasApp(repository: BookRepository, library: LibraryService, packages: Atla
                         onOpen = { readerBook = it; openBook(it, library, { text, title, chapters -> readerText = text; readerTitle = title; readerChapterTitles = chapters }, { notice = it }) })
                     "Library" -> LibraryScreen(books, search, { search = it },
                         onImport = { importBooks(library, ::refresh) { notice = it } },
-                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                        onOpen = { readerBook = it; openBook(it, library, { text, title, chapters -> readerText = text; readerTitle = title; readerChapterTitles = chapters }, { notice = it }) })
                     "Collections" -> CollectionsScreen(books, repository)
                     "Reading" -> ReadingScreen(books, repository,
-                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                        onOpen = { readerBook = it; openBook(it, library, { text, title, chapters -> readerText = text; readerTitle = title; readerChapterTitles = chapters }, { notice = it }) })
                     "Writing Studio" -> WritingStudioScreen(repository)
                 }
             }

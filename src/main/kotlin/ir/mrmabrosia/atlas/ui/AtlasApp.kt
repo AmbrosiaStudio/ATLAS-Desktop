@@ -111,8 +111,8 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
                         onImport = { importBooks(library, ::refresh) { notice = it } },
                         onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
                     "Collections" -> CollectionsScreen(books, repository)
-                    "Reading" -> ReadingScreen(repository.recentlyOpened(),
-                        onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                    "Reading" -> ReadingScreen(books, repository,
+                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
                     "Writing Studio" -> WritingStudioScreen(repository)
                 }
             }
@@ -201,6 +201,7 @@ private fun ReaderDialog(
     var bookmarkLabel by remember { mutableStateOf("") }
     var highlightText by remember { mutableStateOf("") }
     var highlightNote by remember { mutableStateOf("") }
+    var showContents by remember { mutableStateOf(false) }
     var bookmarks by remember(book?.id) { mutableStateOf(book?.let { repository.bookmarks(it.id) }.orEmpty()) }
     var highlights by remember(book?.id) { mutableStateOf(book?.let { repository.highlights(it.id) }.orEmpty()) }
     val location = "page:${page + 1}"
@@ -223,7 +224,16 @@ private fun ReaderDialog(
         text = {
             Column(Modifier.width(680.dp).height(590.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { page = 0; persistProgress() }) { Text("Contents") }
+                    androidx.compose.material3.Box {
+                        TextButton(onClick = { showContents = true }) { Text("Contents") }
+                        DropdownMenu(expanded = showContents, onDismissRequest = { showContents = false }) {
+                            pages.forEachIndexed { index, _ ->
+                                DropdownMenuItem(text = { Text("Page ${index + 1}") }, onClick = {
+                                    page = index; showContents = false; persistProgress()
+                                })
+                            }
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { if (page > 0) page--; persistProgress() }, enabled = page > 0) { Text("Previous") }
                     TextButton(onClick = { if (page < pages.lastIndex) page++; persistProgress() }, enabled = page < pages.lastIndex) { Text("Next") }
@@ -375,11 +385,46 @@ private fun CollectionsScreen(books: List<Book>, repository: BookRepository) {
     }
 }
 @Composable
-private fun ReadingScreen(recent: List<Book>, onOpen: (Book) -> Unit) {
-    ScreenHeader("Continue reading", "Pick up where you last opened a title.", null)
-    if (recent.isEmpty()) Text("Nothing here yet. Open a book from your library and it will show up here.")
-    else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(recent, key = { it.id }) { BookRow(it, onOpen) }
+private fun ReadingScreen(books: List<Book>, repository: BookRepository, onOpen: (Book) -> Unit) {
+    ScreenHeader("Reading activity", "Progress, bookmarks, and highlights stored on this device.", null)
+    if (books.isEmpty()) {
+        Text("Your reading activity will appear here after you add a book.")
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(books, key = { it.id }) { book ->
+                val progress = repository.readingProgress(book.id)
+                val bookmarks = repository.bookmarks(book.id)
+                val highlights = repository.highlights(book.id)
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(book.title, style = MaterialTheme.typography.titleMedium)
+                                Text("${(progress?.progress ?: 0.0).times(100).toInt()}% complete · ${progress?.location ?: "Not started"}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            TextButton(onClick = { onOpen(book) }) { Text("Open") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("🔖 ${bookmarks.size} bookmarks", style = MaterialTheme.typography.bodySmall)
+                            Text("✦ ${highlights.size} highlights", style = MaterialTheme.typography.bodySmall)
+                        }
+                        bookmarks.forEach { mark ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${mark.label} · ${mark.location}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { repository.deleteBookmark(mark.id) }) { Text("Remove") }
+                            }
+                        }
+                        highlights.forEach { highlight ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(highlight.selectedText.take(100), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { repository.deleteHighlight(highlight.id) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

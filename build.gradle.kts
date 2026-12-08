@@ -21,6 +21,9 @@ dependencies {
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
     implementation("org.apache.pdfbox:pdfbox:3.0.5")
     implementation("javazoom:jlayer:1.0.1")
+    implementation("org.openjfx:javafx-base:21.0.7:win")
+    implementation("org.openjfx:javafx-graphics:21.0.7:win")
+    implementation("org.openjfx:javafx-media:21.0.7:win")
 
     testImplementation(kotlin("test"))
 }

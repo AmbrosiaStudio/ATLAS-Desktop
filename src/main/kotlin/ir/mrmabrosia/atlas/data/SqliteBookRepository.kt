@@ -3,6 +3,7 @@ package ir.mrmabrosia.atlas.data
 import ir.mrmabrosia.atlas.domain.Book
 import ir.mrmabrosia.atlas.domain.BookRepository
 import ir.mrmabrosia.atlas.domain.Collection
+import ir.mrmabrosia.atlas.domain.WritingNote
 import java.sql.ResultSet
 import java.util.UUID
 
@@ -143,6 +144,61 @@ class SqliteBookRepository(private val database: AtlasDatabase) : BookRepository
         ).use { statement ->
             statement.setString(1, collectionId)
             statement.executeQuery().use { it.toBooks() }
+        }
+    }
+
+    override fun notes(): List<WritingNote> = database.connection().use { connection ->
+        connection.prepareStatement(
+            "SELECT id, title, body, created_at, updated_at FROM writing_notes ORDER BY updated_at DESC"
+        ).use { statement ->
+            statement.executeQuery().use { result ->
+                buildList {
+                    while (result.next()) add(
+                        WritingNote(
+                            id = result.getString("id"),
+                            title = result.getString("title"),
+                            body = result.getString("body"),
+                            createdAt = result.getLong("created_at"),
+                            updatedAt = result.getLong("updated_at")
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    override fun saveNote(note: WritingNote) {
+        val title = note.title.trim()
+        require(title.isNotEmpty()) { "Note title cannot be empty." }
+        require(title.length <= 160) { "Note title must be 160 characters or fewer." }
+        require(note.body.length <= 1_000_000) { "Note body is too large to save." }
+        database.connection().use { connection ->
+            connection.prepareStatement(
+                """
+                INSERT INTO writing_notes(id, title, body, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title,
+                    body = excluded.body,
+                    updated_at = excluded.updated_at
+                """.trimIndent()
+            ).use { statement ->
+                statement.setString(1, note.id)
+                statement.setString(2, title)
+                statement.setString(3, note.body)
+                statement.setLong(4, note.createdAt)
+                statement.setLong(5, note.updatedAt)
+                statement.executeUpdate()
+            }
+        }
+    }
+
+    override fun deleteNote(id: String) {
+        database.connection().use { connection ->
+            connection.prepareStatement("DELETE FROM writing_notes WHERE id = ?").use { statement ->
+                statement.setString(1, id)
+                statement.executeUpdate()
+            }
         }
     }
 

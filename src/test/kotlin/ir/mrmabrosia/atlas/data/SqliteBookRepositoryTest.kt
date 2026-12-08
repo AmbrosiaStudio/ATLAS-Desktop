@@ -32,6 +32,32 @@ class SqliteBookRepositoryTest {
     }
 
     @Test
+    fun `writing notes persist and can be updated or deleted`() {
+        val root = Files.createTempDirectory("atlas-notes-test")
+        try {
+            val repository = SqliteBookRepository(AtlasDatabase.open(root.resolve("atlas.db")))
+            val note = ir.mrmabrosia.atlas.domain.WritingNote(
+                id = "note-1",
+                title = "First thought",
+                body = "A durable local note.",
+                createdAt = 10,
+                updatedAt = 10
+            )
+            repository.saveNote(note)
+            assertEquals(note, repository.notes().single())
+
+            repository.saveNote(note.copy(title = "Updated thought", body = "Edited locally.", updatedAt = 20))
+            assertEquals("Updated thought", repository.notes().single().title)
+            assertEquals("Edited locally.", repository.notes().single().body)
+
+            repository.deleteNote(note.id)
+            assertEquals(emptyList(), repository.notes())
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `search treats wildcard characters as literal input`() {
         val root = Files.createTempDirectory("atlas-sqlite-test")
         try {

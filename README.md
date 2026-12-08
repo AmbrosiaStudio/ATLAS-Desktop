@@ -71,3 +71,16 @@ The desktop and Android applications remain separate products. The portable `Rea
 - Backups must be validated before restore.
 - No account, telemetry, cloud sync, or network dependency in the initial release.
 - Desktop-first interaction: keyboard access, resizable layouts, drag-and-drop, and native file dialogs.
+
+
+## Reader and annotations
+
+- Text-first offline readers support EPUB, FB2, and selectable-text PDF. The desktop reading surface paginates long text and persists page progress.
+- EPUB contents navigation currently uses generated page navigation; a parsed EPUB navigation-document / NCX chapter table of contents is still pending.
+- Bookmarks and highlights are stored locally per book and can be reviewed or removed from Reading Activity. Highlight text is entered in the reader's annotation field; automatic OS text-selection capture is not available yet.
+- CBZ archives open in an internal page viewer. MP3 audiobooks have built-in play/stop playback; other audiobook formats continue to use the operating system's default application.
+- Writing Studio notes and reader annotations remain in the local SQLite database.
+
+## Offline transfer status
+
+The desktop backup archive contains the local catalogue database and imported library files and can be used as a full desktop backup/restore. It is not yet the cross-platform ATLAS interchange format: Android and Desktop do not yet exchange a versioned, normalized package for books, notes, bookmarks, highlights, and reading progress. Do not treat a desktop backup as an Android import package.

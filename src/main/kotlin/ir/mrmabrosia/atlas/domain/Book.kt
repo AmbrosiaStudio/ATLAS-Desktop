@@ -10,6 +10,14 @@ data class Book(
     val lastOpenedAt: Long? = null
 )
 
+data class WritingNote(
+    val id: String,
+    val title: String,
+    val body: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
 data class Collection(
     val id: String,
     val name: String,
@@ -31,4 +39,8 @@ interface BookRepository {
     fun addBookToCollection(collectionId: String, bookId: String)
     fun removeBookFromCollection(collectionId: String, bookId: String)
     fun booksInCollection(collectionId: String): List<Book>
+
+    fun notes(): List<WritingNote>
+    fun saveNote(note: WritingNote)
+    fun deleteNote(id: String)
 }

@@ -39,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import ir.mrmabrosia.atlas.domain.Book
 import ir.mrmabrosia.atlas.domain.BookRepository
 import ir.mrmabrosia.atlas.domain.LibraryService
+import ir.mrmabrosia.atlas.domain.WritingNote
 import ir.mrmabrosia.atlas.platform.BookFilePicker
 import ir.mrmabrosia.atlas.reader.EpubTextReader
 import java.awt.Desktop
 import java.nio.file.Files
+import java.util.UUID
 
 @Composable
 fun AtlasApp(repository: BookRepository, library: LibraryService) {
@@ -105,8 +107,7 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
                     "Collections" -> CollectionsScreen(books, repository)
                     "Reading" -> ReadingScreen(repository.recentlyOpened(),
                         onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
-                    "Writing Studio" -> PlaceholderScreen("Writing Studio",
-                        "A focused space for drafts, notes, and long-form writing is planned for a later milestone.")
+                    "Writing Studio" -> WritingStudioScreen(repository)
                 }
             }
         }
@@ -260,6 +261,109 @@ private fun ReadingScreen(recent: List<Book>, onOpen: (Book) -> Unit) {
     if (recent.isEmpty()) Text("Nothing here yet. Open a book from your library and it will show up here.")
     else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(recent, key = { it.id }) { BookRow(it, onOpen) }
+    }
+}
+
+@Composable
+private fun WritingStudioScreen(repository: BookRepository) {
+    var notes by remember { mutableStateOf(repository.notes()) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var createdAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var saved by remember { mutableStateOf(false) }
+
+    fun refresh() { notes = repository.notes() }
+    fun newNote() {
+        selectedId = UUID.randomUUID().toString()
+        title = ""
+        body = ""
+        createdAt = System.currentTimeMillis()
+        saved = false
+    }
+    fun select(note: WritingNote) {
+        selectedId = note.id
+        title = note.title
+        body = note.body
+        createdAt = note.createdAt
+        saved = true
+    }
+
+    ScreenHeader("Writing Studio", "A quiet, local space for drafts, ideas, and notes.", null)
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.width(250.dp).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = ::newNote, modifier = Modifier.fillMaxWidth()) { Text("＋  New note") }
+            if (notes.isEmpty()) {
+                Text("Your notes stay on this device. Start with a thought, a quote, or a draft.",
+                    color = MaterialTheme.colorScheme.secondary)
+            }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(notes, key = { it.id }) { note ->
+                    Surface(
+                        onClick = { select(note) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selectedId == note.id) MaterialTheme.colorScheme.surfaceVariant
+                            else MaterialTheme.colorScheme.surface
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(note.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(note.body.lineSequence().firstOrNull().orEmpty(),
+                                color = MaterialTheme.colorScheme.secondary,
+                                style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (selectedId == null) {
+                Text("Choose a note or create a new one.", color = MaterialTheme.colorScheme.secondary)
+            } else {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it; saved = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Title") }
+                )
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it; saved = false },
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    label = { Text("Start writing…") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            repository.saveNote(
+                                WritingNote(
+                                    id = selectedId!!,
+                                    title = title,
+                                    body = body,
+                                    createdAt = createdAt,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                            )
+                            refresh()
+                            saved = true
+                        },
+                        enabled = title.isNotBlank()
+                    ) { Text("Save note") }
+                    if (saved) Text("Saved locally", color = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = {
+                        repository.deleteNote(selectedId!!)
+                        selectedId = null
+                        title = ""
+                        body = ""
+                        refresh()
+                    }) { Text("Delete") }
+                }
+            }
+        }
     }
 }
 

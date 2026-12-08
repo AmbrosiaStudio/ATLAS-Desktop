@@ -70,6 +70,7 @@ class AtlasBackupService(private val appDirectory: Path) {
     fun restoreBackup(backup: Path) {
         validateBackup(backup)
         val parent = appDirectory.toAbsolutePath().parent
+        Files.createDirectories(parent)
         val staging = Files.createTempDirectory(parent, ".atlas-restore-")
         val stagedLibrary = staging.resolve(libraryName)
         Files.createDirectories(stagedLibrary)
@@ -86,20 +87,41 @@ class AtlasBackupService(private val appDirectory: Path) {
                     zip.closeEntry()
                 }
             }
-            require(Files.isRegularFile(staging.resolve(databaseName))) { "Backup database is missing." }
+            val stagedDatabase = staging.resolve(databaseName)
+            require(Files.isRegularFile(stagedDatabase)) { "Backup database is missing." }
+            Files.createDirectories(appDirectory)
             val liveDatabase = appDirectory.resolve(databaseName)
             val liveLibrary = appDirectory.resolve(libraryName)
             val rollback = staging.resolve("rollback")
             Files.createDirectories(rollback)
-            if (Files.exists(liveDatabase)) Files.move(liveDatabase, rollback.resolve(databaseName), StandardCopyOption.REPLACE_EXISTING)
-            if (Files.exists(liveLibrary)) Files.move(liveLibrary, rollback.resolve(libraryName), StandardCopyOption.REPLACE_EXISTING)
+            var databaseBackedUp = false
+            var libraryBackedUp = false
+            var databaseInstalled = false
+            var libraryInstalled = false
             try {
-                Files.move(staging.resolve(databaseName), liveDatabase, StandardCopyOption.REPLACE_EXISTING)
-                if (Files.exists(stagedLibrary)) Files.move(stagedLibrary, liveLibrary, StandardCopyOption.REPLACE_EXISTING)
+                if (Files.exists(liveDatabase)) {
+                    Files.move(liveDatabase, rollback.resolve(databaseName), StandardCopyOption.REPLACE_EXISTING)
+                    databaseBackedUp = true
+                }
+                if (Files.exists(liveLibrary)) {
+                    Files.move(liveLibrary, rollback.resolve(libraryName), StandardCopyOption.REPLACE_EXISTING)
+                    libraryBackedUp = true
+                }
+                Files.move(stagedDatabase, liveDatabase, StandardCopyOption.REPLACE_EXISTING)
+                databaseInstalled = true
+                if (Files.exists(stagedLibrary)) {
+                    Files.move(stagedLibrary, liveLibrary, StandardCopyOption.REPLACE_EXISTING)
+                    libraryInstalled = true
+                }
             } catch (error: Exception) {
-                Files.deleteIfExists(liveDatabase)
-                if (Files.exists(rollback.resolve(databaseName))) Files.move(rollback.resolve(databaseName), liveDatabase, StandardCopyOption.REPLACE_EXISTING)
-                if (Files.exists(rollback.resolve(libraryName))) Files.move(rollback.resolve(libraryName), liveLibrary, StandardCopyOption.REPLACE_EXISTING)
+                if (libraryInstalled) liveLibrary.toFile().deleteRecursively()
+                if (databaseInstalled) Files.deleteIfExists(liveDatabase)
+                if (libraryBackedUp && Files.exists(rollback.resolve(libraryName))) {
+                    Files.move(rollback.resolve(libraryName), liveLibrary, StandardCopyOption.REPLACE_EXISTING)
+                }
+                if (databaseBackedUp && Files.exists(rollback.resolve(databaseName))) {
+                    Files.move(rollback.resolve(databaseName), liveDatabase, StandardCopyOption.REPLACE_EXISTING)
+                }
                 throw error
             }
         } finally {

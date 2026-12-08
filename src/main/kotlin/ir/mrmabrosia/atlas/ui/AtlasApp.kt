@@ -24,8 +24,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,25 +40,13 @@ import ir.mrmabrosia.atlas.domain.Book
 import ir.mrmabrosia.atlas.domain.BookRepository
 import ir.mrmabrosia.atlas.domain.LibraryService
 import ir.mrmabrosia.atlas.platform.BookFilePicker
+import ir.mrmabrosia.atlas.reader.EpubTextReader
 import java.awt.Desktop
 import java.nio.file.Files
 
-private val AtlasLight = lightColorScheme(
-    primary = Color(0xFF111111), onPrimary = Color.White,
-    background = Color(0xFFF5F5F2), onBackground = Color(0xFF111111),
-    surface = Color.White, onSurface = Color(0xFF111111),
-    secondary = Color(0xFF777777), outline = Color(0xFFE6E6E2)
-)
-private val AtlasDark = darkColorScheme(
-    primary = Color(0xFFF5F5F2), onPrimary = Color(0xFF111111),
-    background = Color(0xFF111111), onBackground = Color(0xFFF5F5F2),
-    surface = Color(0xFF1B1B1B), onSurface = Color(0xFFF5F5F2),
-    secondary = Color(0xFF999999), outline = Color(0xFF303030)
-)
-
 @Composable
 fun AtlasApp(repository: BookRepository, library: LibraryService) {
-    var darkMode by remember { mutableStateOf(false) }
+    var darkMode by remember { mutableStateOf(AtlasPreferences.isDarkMode()) }
     var selectedSection by remember { mutableStateOf("Home") }
     var books by remember { mutableStateOf(emptyList<Book>()) }
     var search by remember { mutableStateOf("") }
@@ -93,7 +81,7 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
                 }
                 Spacer(Modifier.weight(1f))
                 Surface(
-                    onClick = { darkMode = !darkMode },
+                    onClick = { darkMode = !darkMode; AtlasPreferences.setDarkMode(darkMode) },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.background
                 ) {
@@ -114,7 +102,7 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
                     "Library" -> LibraryScreen(books, search, { search = it },
                         onImport = { importBooks(library, ::refresh) { notice = it } },
                         onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
-                    "Collections" -> CollectionsScreen(books)
+                    "Collections" -> CollectionsScreen(books, repository)
                     "Reading" -> ReadingScreen(repository.recentlyOpened(),
                         onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
                     "Writing Studio" -> PlaceholderScreen("Writing Studio",
@@ -202,17 +190,76 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun CollectionsScreen(books: List<Book>) {
-    ScreenHeader("Collections", "Your library, grouped by format for now.", null)
-    val groups = books.groupBy { it.format }.toSortedMap()
-    if (groups.isEmpty()) Text("Your collections will appear here after you add books.")
-    groups.forEach { (format, entries) ->
+private fun CollectionsScreen(books: List<Book>, repository: BookRepository) {
+    var collections by remember { mutableStateOf(repository.collections()) }
+    var name by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
+    fun refresh() { collections = repository.collections() }
+
+    ScreenHeader("Collections", "Create your own shelves and curate what belongs in each one.", null)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("${collections.size} collections", color = MaterialTheme.colorScheme.secondary)
+        Button(onClick = { showCreate = true }) { Text("＋  New collection") }
+    }
+    if (collections.isEmpty()) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(format, style = MaterialTheme.typography.titleMedium)
-                Text("${entries.size} items", color = MaterialTheme.colorScheme.secondary)
+            Text("No collections yet. Create one for a topic, project, or reading list.", Modifier.padding(22.dp))
+        }
+    }
+    collections.forEach { collection ->
+        var menuExpanded by remember(collection.id) { mutableStateOf(false) }
+        val members = repository.booksInCollection(collection.id)
+        val memberIds = members.map { it.id }.toSet()
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(collection.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${members.size} books", color = MaterialTheme.colorScheme.secondary)
+                    }
+                    TextButton(onClick = { menuExpanded = true }) { Text("Add a book") }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        books.filter { it.id !in memberIds }.forEach { book ->
+                            DropdownMenuItem(
+                                text = { Text(book.title) },
+                                onClick = {
+                                    repository.addBookToCollection(collection.id, book.id)
+                                    menuExpanded = false
+                                    refresh()
+                                }
+                            )
+                        }
+                    }
+                    TextButton(onClick = { repository.deleteCollection(collection.id); refresh() }) { Text("Delete") }
+                }
+                members.forEach { book ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(book.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {
+                            repository.removeBookFromCollection(collection.id, book.id)
+                            refresh()
+                        }) { Text("Remove") }
+                    }
+                }
             }
         }
+    }
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("New collection") },
+            text = {
+                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
+                    label = { Text("Collection name") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { repository.createCollection(name) }
+                        .onSuccess { name = ""; showCreate = false; refresh() }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
     }
 }
 

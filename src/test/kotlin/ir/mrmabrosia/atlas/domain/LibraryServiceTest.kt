@@ -4,6 +4,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class LibraryServiceTest {
     @Test
@@ -50,7 +51,43 @@ class LibraryServiceTest {
         }
     }
 
-    private class InMemoryBookRepository : BookRepository {
+
+    @Test
+    fun `resolve rejects paths outside the library root`() {
+        val root = Files.createTempDirectory("atlas-library-test")
+        try {
+            val repository = InMemoryBookRepository()
+            val service = LibraryService(repository, root.resolve(".atlas/library"))
+            val outside = root.resolve("private.txt")
+            Files.writeString(outside, "private")
+            val forged = Book("id", "private", "Unknown", "TXT", "../private.txt", 1)
+            assertFailsWith<IllegalArgumentException> { service.resolve(forged) }
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `failed catalogue insert removes the copied file`() {
+        val root = Files.createTempDirectory("atlas-library-test")
+        try {
+            val source = root.resolve("book.txt")
+            Files.writeString(source, "contents")
+            val failing = object : InMemoryBookRepository() {
+                override fun insert(book: Book) { error("database unavailable") }
+            }
+            val library = root.resolve(".atlas/library")
+            val result = LibraryService(failing, library).importFiles(listOf(source))
+            assertEquals(0, result.imported)
+            assertEquals(listOf("book.txt"), result.rejected)
+            assertEquals(0L, Files.list(library).use { it.count() })
+            assertEquals("contents", Files.readString(source))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private open class InMemoryBookRepository : BookRepository {
         private val books = mutableListOf<Book>()
 
         override fun all(): List<Book> = books.toList()
@@ -60,5 +97,18 @@ class LibraryServiceTest {
         override fun markOpened(id: String) = Unit
         override fun recentlyOpened(limit: Int): List<Book> = emptyList()
         override fun count(): Int = books.size
+        private val shelves = mutableListOf<Collection>()
+        private val memberships = mutableMapOf<String, MutableSet<String>>()
+        override fun collections(): List<Collection> = shelves.map { it.copy(bookCount = memberships[it.id]?.size ?: 0) }
+        override fun createCollection(name: String): Collection {
+            val value = Collection(java.util.UUID.randomUUID().toString(), name.trim(), System.currentTimeMillis())
+            shelves += value
+            return value
+        }
+        override fun deleteCollection(id: String) { shelves.removeAll { it.id == id }; memberships.remove(id) }
+        override fun addBookToCollection(collectionId: String, bookId: String) { memberships.getOrPut(collectionId) { mutableSetOf() }.add(bookId) }
+        override fun removeBookFromCollection(collectionId: String, bookId: String) { memberships[collectionId]?.remove(bookId) }
+        override fun booksInCollection(collectionId: String): List<Book> =
+            books.filter { it.id in (memberships[collectionId] ?: emptySet()) }
     }
 }

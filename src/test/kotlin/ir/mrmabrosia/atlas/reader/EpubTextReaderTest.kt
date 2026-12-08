@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class EpubTextReaderTest {
@@ -24,14 +25,6 @@ class EpubTextReaderTest {
         }
     }
 
-    private fun ZipOutputStream.entry(name: String, content: String) {
-        putNextEntry(ZipEntry(name))
-        write(content.toByteArray())
-        closeEntry()
-    }
-}
-
-
     @Test
     fun `reads EPUB3 navigation labels and chapter hrefs`() {
         val file = Files.createTempFile("atlas-nav-reader", ".epub")
@@ -50,3 +43,10 @@ class EpubTextReaderTest {
             Files.deleteIfExists(file)
         }
     }
+
+    private fun ZipOutputStream.entry(name: String, content: String) {
+        putNextEntry(ZipEntry(name))
+        write(content.toByteArray())
+        closeEntry()
+    }
+}

@@ -28,7 +28,7 @@ class AtlasBackupService(private val appDirectory: Path) {
             val library = appDirectory.resolve(libraryName)
             if (Files.isDirectory(library)) {
                 Files.walk(library).use { paths ->
-                    paths.filter(Files::isRegularFile).forEach { file ->
+                    paths.filter { Files.isRegularFile(it) }.forEach { file ->
                         val relative = appDirectory.relativize(file).toString().replace('\\', '/')
                         addFile(zip, file, relative)
                     }

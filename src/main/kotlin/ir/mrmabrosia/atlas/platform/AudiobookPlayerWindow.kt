@@ -6,7 +6,6 @@ import javafx.scene.media.MediaPlayer
 import javafx.util.Duration
 import java.awt.BorderLayout
 import java.awt.Dimension
-import java.io.File
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.prefs.Preferences
@@ -136,9 +135,9 @@ object AudiobookPlayerWindow {
             frame.setLocationRelativeTo(null)
             frame.isVisible = true
 
-            val initialize = {
+            val initialize = Runnable {
                 try {
-                    val media = Media(File(path.toUri()).toURI().toString())
+                    val media = Media(path.toUri().toString())
                     val created = MediaPlayer(media)
                     player = created
                     created.setOnReady {

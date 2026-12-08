@@ -202,6 +202,101 @@ class SqliteBookRepository(private val database: AtlasDatabase) : BookRepository
         }
     }
 
+
+    override fun readingProgress(bookId: String): ir.mrmabrosia.atlas.reader.ReaderProgress? =
+        database.connection().use { connection ->
+            connection.prepareStatement("SELECT book_id, location, progress, updated_at FROM reading_progress WHERE book_id = ?").use { statement ->
+                statement.setString(1, bookId)
+                statement.executeQuery().use { result ->
+                    if (!result.next()) null else ir.mrmabrosia.atlas.reader.ReaderProgress(
+                        result.getString("book_id"), result.getString("location"),
+                        result.getDouble("progress"), result.getLong("updated_at")
+                    )
+                }
+            }
+        }
+
+    override fun saveReadingProgress(progress: ir.mrmabrosia.atlas.reader.ReaderProgress) {
+        database.connection().use { connection ->
+            connection.prepareStatement("""
+                INSERT INTO reading_progress(book_id, location, progress, updated_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(book_id) DO UPDATE SET location=excluded.location, progress=excluded.progress, updated_at=excluded.updated_at
+            """.trimIndent()).use { statement ->
+                statement.setString(1, progress.bookId)
+                statement.setString(2, progress.location)
+                statement.setDouble(3, progress.progress.coerceIn(0.0, 1.0))
+                statement.setLong(4, progress.updatedAt)
+                statement.executeUpdate()
+            }
+        }
+    }
+
+    override fun bookmarks(bookId: String): List<ir.mrmabrosia.atlas.domain.ReadingBookmark> =
+        database.connection().use { connection ->
+            connection.prepareStatement("SELECT id, book_id, location, label, created_at FROM bookmarks WHERE book_id = ? ORDER BY created_at DESC").use { statement ->
+                statement.setString(1, bookId)
+                statement.executeQuery().use { result ->
+                    buildList {
+                        while (result.next()) add(ir.mrmabrosia.atlas.domain.ReadingBookmark(
+                            result.getString("id"), result.getString("book_id"), result.getString("location"),
+                            result.getString("label"), result.getLong("created_at")
+                        ))
+                    }
+                }
+            }
+        }
+
+    override fun saveBookmark(bookmark: ir.mrmabrosia.atlas.domain.ReadingBookmark) {
+        require(bookmark.location.isNotBlank())
+        database.connection().use { connection ->
+            connection.prepareStatement("INSERT INTO bookmarks(id, book_id, location, label, created_at) VALUES (?, ?, ?, ?, ?)").use { statement ->
+                statement.setString(1, bookmark.id); statement.setString(2, bookmark.bookId)
+                statement.setString(3, bookmark.location); statement.setString(4, bookmark.label.take(160))
+                statement.setLong(5, bookmark.createdAt); statement.executeUpdate()
+            }
+        }
+    }
+
+    override fun deleteBookmark(id: String) {
+        database.connection().use { connection ->
+            connection.prepareStatement("DELETE FROM bookmarks WHERE id = ?").use { it.setString(1, id); it.executeUpdate() }
+        }
+    }
+
+    override fun highlights(bookId: String): List<ir.mrmabrosia.atlas.domain.ReadingHighlight> =
+        database.connection().use { connection ->
+            connection.prepareStatement("SELECT id, book_id, location, selected_text, note, created_at FROM highlights WHERE book_id = ? ORDER BY created_at DESC").use { statement ->
+                statement.setString(1, bookId)
+                statement.executeQuery().use { result ->
+                    buildList {
+                        while (result.next()) add(ir.mrmabrosia.atlas.domain.ReadingHighlight(
+                            result.getString("id"), result.getString("book_id"), result.getString("location"),
+                            result.getString("selected_text"), result.getString("note"), result.getLong("created_at")
+                        ))
+                    }
+                }
+            }
+        }
+
+    override fun saveHighlight(highlight: ir.mrmabrosia.atlas.domain.ReadingHighlight) {
+        require(highlight.location.isNotBlank() && highlight.selectedText.isNotBlank())
+        require(highlight.selectedText.length <= 20_000)
+        database.connection().use { connection ->
+            connection.prepareStatement("INSERT INTO highlights(id, book_id, location, selected_text, note, created_at) VALUES (?, ?, ?, ?, ?, ?)").use { statement ->
+                statement.setString(1, highlight.id); statement.setString(2, highlight.bookId)
+                statement.setString(3, highlight.location); statement.setString(4, highlight.selectedText)
+                statement.setString(5, highlight.note.take(2_000)); statement.setLong(6, highlight.createdAt)
+                statement.executeUpdate()
+            }
+        }
+    }
+
+    override fun deleteHighlight(id: String) {
+        database.connection().use { connection ->
+            connection.prepareStatement("DELETE FROM highlights WHERE id = ?").use { it.setString(1, id); it.executeUpdate() }
+        }
+    }
+
     private fun query(sql: String): List<Book> = database.connection().use { connection ->
         connection.createStatement().use { statement -> statement.executeQuery(sql).use { it.toBooks() } }
     }

@@ -51,11 +51,13 @@ class LibraryService(
     }
 
     fun resolve(book: Book): Path {
-        val root = libraryDirectory.toAbsolutePath().normalize()
+        val root = libraryDirectory.toRealPath()
         val resolved = root.parent.resolve(book.relativePath).toAbsolutePath().normalize()
         require(resolved.startsWith(root)) { "The stored library path is invalid." }
-        require(Files.isRegularFile(resolved)) { "The imported file is missing." }
-        return resolved
+        val realFile = resolved.toRealPath()
+        require(realFile.startsWith(root)) { "The stored library file resolves outside the library." }
+        require(Files.isRegularFile(realFile)) { "The imported file is missing." }
+        return realFile
     }
 
     fun open(book: Book): Path {

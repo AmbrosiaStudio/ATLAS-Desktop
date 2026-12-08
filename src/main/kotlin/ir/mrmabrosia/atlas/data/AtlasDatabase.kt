@@ -100,6 +100,8 @@ class AtlasDatabase private constructor(private val databasePath: Path) {
     fun path(): Path = databasePath
 
     companion object {
+        fun open(path: Path): AtlasDatabase = AtlasDatabase(path.toAbsolutePath().normalize())
+
         fun openDefault(): AtlasDatabase {
             val appDirectory = Path.of(System.getProperty("user.home"), ".atlas")
             return AtlasDatabase(appDirectory.resolve("atlas.db"))

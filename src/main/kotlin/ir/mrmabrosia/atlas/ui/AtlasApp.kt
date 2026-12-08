@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.TextFieldValue
 import ir.mrmabrosia.atlas.data.AtlasInterchangePackage
 import ir.mrmabrosia.atlas.domain.Book
 import ir.mrmabrosia.atlas.domain.BookRepository
@@ -50,8 +51,6 @@ import ir.mrmabrosia.atlas.reader.EpubTextReader
 import ir.mrmabrosia.atlas.reader.Fb2TextReader
 import ir.mrmabrosia.atlas.reader.PdfTextReader
 import java.awt.Desktop
-import java.awt.Toolkit
-import java.awt.datatransfer.DataFlavor
 import java.nio.file.Files
 import java.util.UUID
 
@@ -224,7 +223,7 @@ private fun ReaderDialog(
     }
     val chapterPages = remember(chapterTitles, pages) { chapterTitles.map { title -> pages.indexOfFirst { it.contains(title) }.coerceAtLeast(0) } }
     var bookmarkLabel by remember { mutableStateOf("") }
-    var highlightText by remember { mutableStateOf("") }
+    var selectedReaderText by remember(page, pages) { mutableStateOf(TextFieldValue(pages[page])) }
     var highlightNote by remember { mutableStateOf("") }
     var showContents by remember { mutableStateOf(false) }
     var bookmarks by remember(book?.id) { mutableStateOf(book?.let { repository.bookmarks(it.id) }.orEmpty()) }
@@ -275,9 +274,13 @@ private fun ReaderDialog(
                 }
                 Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-                        SelectionContainer {
-                            Text(pages[page], style = MaterialTheme.typography.bodyLarge)
-                        }
+                        BasicTextField(
+                            value = selectedReaderText,
+                            onValueChange = { selectedReaderText = it },
+                            readOnly = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -294,26 +297,23 @@ private fun ReaderDialog(
                     }, enabled = book != null) { Text("Bookmark") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(highlightText, { highlightText = it }, Modifier.weight(1f),
-                        label = { Text("Selected passage to highlight") }, maxLines = 2)
-                    TextButton(onClick = {
-                        runCatching {
-                            Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String
-                        }.getOrNull()?.let { highlightText = it }
-                    }) { Text("Paste selection") }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(highlightNote, { highlightNote = it }, Modifier.weight(1f),
-                        singleLine = true, label = { Text("Highlight note") })
+                    OutlinedTextField(highlightNote, { highlightNote = it },
+                        Modifier.weight(1f), singleLine = true, label = { Text("Highlight note") })
+                    val selectionStart = minOf(selectedReaderText.selection.start, selectedReaderText.selection.end)
+                    val selectionEnd = maxOf(selectedReaderText.selection.start, selectedReaderText.selection.end)
                     Button(onClick = {
-                        if (book != null && highlightText.isNotBlank()) {
+                        val selected = pages[page].substring(
+                            selectionStart.coerceIn(0, pages[page].length),
+                            selectionEnd.coerceIn(0, pages[page].length)
+                        ).trim()
+                        if (book != null && selected.isNotBlank()) {
                             repository.saveHighlight(ir.mrmabrosia.atlas.domain.ReadingHighlight(
-                                UUID.randomUUID().toString(), book.id, location, highlightText, highlightNote, System.currentTimeMillis()
+                                UUID.randomUUID().toString(), book.id, location, selected, highlightNote, System.currentTimeMillis()
                             ))
                             highlights = repository.highlights(book.id)
-                            highlightText = ""; highlightNote = ""
+                            highlightNote = ""
                         }
-                    }, enabled = book != null && highlightText.isNotBlank()) { Text("Highlight") }
+                    }, enabled = book != null && selectionEnd > selectionStart) { Text("Highlight selection") }
                 }
                 if (bookmarks.isNotEmpty() || highlights.isNotEmpty()) {
                     Column(Modifier.height(90.dp).verticalScroll(rememberScrollState())) {

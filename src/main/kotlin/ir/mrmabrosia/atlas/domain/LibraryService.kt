@@ -4,11 +4,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import ir.mrmabrosia.atlas.reader.BookMetadataExtractor
 
 class LibraryService(
     private val repository: BookRepository,
     private val libraryDirectory: Path
 ) {
+    private val metadataExtractor = BookMetadataExtractor()
     private val supportedExtensions = setOf("epub", "pdf", "txt", "md", "markdown", "fb2", "cbz", "mp3", "m4a", "m4b", "flac", "ogg")
 
     fun importFiles(files: List<Path>): ImportResult {
@@ -30,10 +32,11 @@ class LibraryService(
                 destination = libraryDirectory.resolve(storedName).normalize()
                 require(destination.startsWith(libraryDirectory.normalize())) { "Invalid destination path." }
                 Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES)
+                val metadata = metadataExtractor.extract(source)
                 repository.insert(Book(
                     id = id,
-                    title = source.fileName.toString().substringBeforeLast('.').ifBlank { source.fileName.toString() },
-                    author = "Unknown author",
+                    title = metadata.title,
+                    author = metadata.author,
                     format = extension.uppercase(),
                     relativePath = "library/$storedName",
                     addedAt = System.currentTimeMillis()

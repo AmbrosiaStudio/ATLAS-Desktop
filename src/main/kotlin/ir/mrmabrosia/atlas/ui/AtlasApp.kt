@@ -42,6 +42,8 @@ import ir.mrmabrosia.atlas.domain.LibraryService
 import ir.mrmabrosia.atlas.domain.WritingNote
 import ir.mrmabrosia.atlas.platform.BookFilePicker
 import ir.mrmabrosia.atlas.reader.EpubTextReader
+import ir.mrmabrosia.atlas.reader.Fb2TextReader
+import ir.mrmabrosia.atlas.reader.PdfTextReader
 import java.awt.Desktop
 import java.nio.file.Files
 import java.util.UUID

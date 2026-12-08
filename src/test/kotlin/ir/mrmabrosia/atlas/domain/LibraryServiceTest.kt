@@ -36,7 +36,9 @@ class LibraryServiceTest {
     fun `resolve rejects paths outside the library root`() {
         val root = Files.createTempDirectory("atlas-library-test")
         try {
-            val service = LibraryService(InMemoryBookRepository(), root.resolve(".atlas/library"))
+            val library = root.resolve(".atlas/library")
+            Files.createDirectories(library)
+            val service = LibraryService(InMemoryBookRepository(), library)
             val outside = root.resolve("private.txt")
             Files.writeString(outside, "private")
             val forged = Book("id", "private", "Unknown", "TXT", "../private.txt", 1)

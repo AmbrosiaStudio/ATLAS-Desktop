@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +57,7 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
     var search by remember { mutableStateOf("") }
     var readerText by remember { mutableStateOf<String?>(null) }
     var readerTitle by remember { mutableStateOf("Reader") }
+    var readerBook by remember { mutableStateOf<Book?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
     fun refresh() { books = repository.search(search) }
@@ -102,10 +104,10 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
             ) {
                 when (selectedSection) {
                     "Home" -> HomeScreen(books, onImport = { importBooks(library, ::refresh) { notice = it } },
-                        onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
                     "Library" -> LibraryScreen(books, search, { search = it },
                         onImport = { importBooks(library, ::refresh) { notice = it } },
-                        onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
                     "Collections" -> CollectionsScreen(books, repository)
                     "Reading" -> ReadingScreen(repository.recentlyOpened(),
                         onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
@@ -115,16 +117,7 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
         }
 
         readerText?.let { content ->
-            AlertDialog(
-                onDismissRequest = { readerText = null },
-                confirmButton = { TextButton(onClick = { readerText = null }) { Text("Close") } },
-                title = { Text(readerTitle) },
-                text = {
-                    Column(Modifier.width(640.dp).height(520.dp).verticalScroll(rememberScrollState())) {
-                        Text(content, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            )
+            ReaderDialog(content, readerTitle, readerBook, repository, onClose = { readerText = null })
         }
         notice?.let { message ->
             AlertDialog(
@@ -167,6 +160,124 @@ private fun openBook(book: Book, library: LibraryService, showText: (String, Str
     } catch (error: Exception) {
         notify("Couldn't open this item: ${error.message ?: "Unknown error"}")
     }
+}
+
+
+@Composable
+private fun ReaderDialog(
+    content: String,
+    title: String,
+    book: Book?,
+    repository: BookRepository,
+    onClose: () -> Unit
+) {
+    val pages = remember(content) {
+        val pageSize = 3_200
+        buildList {
+            var start = 0
+            while (start < content.length) {
+                var end = (start + pageSize).coerceAtMost(content.length)
+                if (end < content.length) {
+                    val boundary = content.lastIndexOf(' ', end)
+                    if (boundary > start + pageSize / 2) end = boundary
+                }
+                add(content.substring(start, end).trim())
+                start = end
+            }
+        }.ifEmpty { listOf("") }
+    }
+    var page by remember(book?.id, content) {
+        mutableStateOf(
+            book?.let { repository.readingProgress(it.id)?.location?.removePrefix("page:")?.toIntOrNull()?.minus(1) }
+                ?.coerceIn(0, pages.lastIndex) ?: 0
+        )
+    }
+    var bookmarkLabel by remember { mutableStateOf("") }
+    var highlightText by remember { mutableStateOf("") }
+    var highlightNote by remember { mutableStateOf("") }
+    var bookmarks by remember(book?.id) { mutableStateOf(book?.let { repository.bookmarks(it.id) }.orEmpty()) }
+    var highlights by remember(book?.id) { mutableStateOf(book?.let { repository.highlights(it.id) }.orEmpty()) }
+    val location = "page:${page + 1}"
+    fun persistProgress() {
+        book?.let { repository.saveReadingProgress(ir.mrmabrosia.atlas.reader.ReaderProgress(
+            it.id, location, (page + 1).toDouble() / pages.size, System.currentTimeMillis()
+        )) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = { persistProgress(); onClose() }) { Text("Close") } },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title)
+                Text("Page ${page + 1} of ${pages.size}", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary)
+            }
+        },
+        text = {
+            Column(Modifier.width(680.dp).height(590.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { page = 0; persistProgress() }) { Text("Contents") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { if (page > 0) page--; persistProgress() }, enabled = page > 0) { Text("Previous") }
+                    TextButton(onClick = { if (page < pages.lastIndex) page++; persistProgress() }, enabled = page < pages.lastIndex) { Text("Next") }
+                }
+                Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                        SelectionContainer {
+                            Text(pages[page], style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(bookmarkLabel, { bookmarkLabel = it }, Modifier.weight(1f),
+                        singleLine = true, label = { Text("Bookmark label") })
+                    Button(onClick = {
+                        if (book != null) {
+                            repository.saveBookmark(ir.mrmabrosia.atlas.domain.ReadingBookmark(
+                                UUID.randomUUID().toString(), book.id, location, bookmarkLabel.ifBlank { "Page ${page + 1}" }, System.currentTimeMillis()
+                            ))
+                            bookmarks = repository.bookmarks(book.id)
+                            bookmarkLabel = ""
+                        }
+                    }, enabled = book != null) { Text("Bookmark") }
+                }
+                OutlinedTextField(highlightText, { highlightText = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Selected passage to highlight (paste text)") }, maxLines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(highlightNote, { highlightNote = it }, Modifier.weight(1f),
+                        singleLine = true, label = { Text("Highlight note") })
+                    Button(onClick = {
+                        if (book != null && highlightText.isNotBlank()) {
+                            repository.saveHighlight(ir.mrmabrosia.atlas.domain.ReadingHighlight(
+                                UUID.randomUUID().toString(), book.id, location, highlightText, highlightNote, System.currentTimeMillis()
+                            ))
+                            highlights = repository.highlights(book.id)
+                            highlightText = ""; highlightNote = ""
+                        }
+                    }, enabled = book != null && highlightText.isNotBlank()) { Text("Highlight") }
+                }
+                if (bookmarks.isNotEmpty() || highlights.isNotEmpty()) {
+                    Column(Modifier.height(90.dp).verticalScroll(rememberScrollState())) {
+                        bookmarks.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { page = item.location.removePrefix("page:").toIntOrNull()?.minus(1)?.coerceIn(0, pages.lastIndex) ?: page }) {
+                                    Text("🔖 ${item.label} · ${item.location}")
+                                }
+                                TextButton(onClick = { repository.deleteBookmark(item.id); bookmarks = repository.bookmarks(book.id) }) { Text("Remove") }
+                            }
+                        }
+                        highlights.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.selectedText.take(70), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { repository.deleteHighlight(item.id); highlights = repository.highlights(book.id) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable

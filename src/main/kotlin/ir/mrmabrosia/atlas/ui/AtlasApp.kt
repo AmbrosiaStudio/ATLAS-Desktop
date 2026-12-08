@@ -43,6 +43,7 @@ import ir.mrmabrosia.atlas.domain.LibraryService
 import ir.mrmabrosia.atlas.domain.WritingNote
 import ir.mrmabrosia.atlas.platform.BookFilePicker
 import ir.mrmabrosia.atlas.platform.CbzReaderWindow
+import ir.mrmabrosia.atlas.platform.AudiobookPlayerWindow
 import ir.mrmabrosia.atlas.reader.EpubTextReader
 import ir.mrmabrosia.atlas.reader.Fb2TextReader
 import ir.mrmabrosia.atlas.reader.PdfTextReader
@@ -155,6 +156,8 @@ private fun openBook(book: Book, library: LibraryService, showText: (String, Str
             showText(PdfTextReader().read(file), book.title)
         } else if (book.format == "CBZ") {
             CbzReaderWindow.open(file, book.title)
+        } else if (book.format == "MP3") {
+            AudiobookPlayerWindow.open(file, book.title)
         } else if (Desktop.isDesktopSupported()) {
             Desktop.getDesktop().open(file.toFile())
         } else {

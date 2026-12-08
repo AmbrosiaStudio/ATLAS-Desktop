@@ -102,5 +102,17 @@ class LibraryServiceTest {
         override fun addBookToCollection(collectionId: String, bookId: String) { memberships.getOrPut(collectionId) { mutableSetOf() }.add(bookId) }
         override fun removeBookFromCollection(collectionId: String, bookId: String) { memberships[collectionId]?.remove(bookId) }
         override fun booksInCollection(collectionId: String): List<Book> = books.filter { it.id in (memberships[collectionId] ?: emptySet()) }
+
+        override fun notes(): List<WritingNote> = emptyList()
+        override fun saveNote(note: WritingNote) = Unit
+        override fun deleteNote(id: String) = Unit
+        override fun readingProgress(bookId: String): ir.mrmabrosia.atlas.reader.ReaderProgress? = null
+        override fun saveReadingProgress(progress: ir.mrmabrosia.atlas.reader.ReaderProgress) = Unit
+        override fun bookmarks(bookId: String): List<ReadingBookmark> = emptyList()
+        override fun saveBookmark(bookmark: ReadingBookmark) = Unit
+        override fun deleteBookmark(id: String) = Unit
+        override fun highlights(bookId: String): List<ReadingHighlight> = emptyList()
+        override fun saveHighlight(highlight: ReadingHighlight) = Unit
+        override fun deleteHighlight(id: String) = Unit
     }
 }

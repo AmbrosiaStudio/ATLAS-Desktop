@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -24,8 +25,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,31 +40,26 @@ import androidx.compose.ui.unit.dp
 import ir.mrmabrosia.atlas.domain.Book
 import ir.mrmabrosia.atlas.domain.BookRepository
 import ir.mrmabrosia.atlas.domain.LibraryService
+import ir.mrmabrosia.atlas.domain.WritingNote
 import ir.mrmabrosia.atlas.platform.BookFilePicker
+import ir.mrmabrosia.atlas.platform.CbzReaderWindow
+import ir.mrmabrosia.atlas.platform.AudiobookPlayerWindow
+import ir.mrmabrosia.atlas.reader.EpubTextReader
+import ir.mrmabrosia.atlas.reader.Fb2TextReader
+import ir.mrmabrosia.atlas.reader.PdfTextReader
 import java.awt.Desktop
 import java.nio.file.Files
-
-private val AtlasLight = lightColorScheme(
-    primary = Color(0xFF111111), onPrimary = Color.White,
-    background = Color(0xFFF5F5F2), onBackground = Color(0xFF111111),
-    surface = Color.White, onSurface = Color(0xFF111111),
-    secondary = Color(0xFF777777), outline = Color(0xFFE6E6E2)
-)
-private val AtlasDark = darkColorScheme(
-    primary = Color(0xFFF5F5F2), onPrimary = Color(0xFF111111),
-    background = Color(0xFF111111), onBackground = Color(0xFFF5F5F2),
-    surface = Color(0xFF1B1B1B), onSurface = Color(0xFFF5F5F2),
-    secondary = Color(0xFF999999), outline = Color(0xFF303030)
-)
+import java.util.UUID
 
 @Composable
 fun AtlasApp(repository: BookRepository, library: LibraryService) {
-    var darkMode by remember { mutableStateOf(false) }
+    var darkMode by remember { mutableStateOf(AtlasPreferences.isDarkMode())}
     var selectedSection by remember { mutableStateOf("Home") }
     var books by remember { mutableStateOf(emptyList<Book>()) }
     var search by remember { mutableStateOf("") }
     var readerText by remember { mutableStateOf<String?>(null) }
     var readerTitle by remember { mutableStateOf("Reader") }
+    var readerBook by remember { mutableStateOf<Book?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
     fun refresh() { books = repository.search(search) }
@@ -93,7 +89,7 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
                 }
                 Spacer(Modifier.weight(1f))
                 Surface(
-                    onClick = { darkMode = !darkMode },
+                    onClick = { darkMode = !darkMode; AtlasPreferences.setDarkMode(darkMode) },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.background
                 ) {
@@ -110,30 +106,20 @@ fun AtlasApp(repository: BookRepository, library: LibraryService) {
             ) {
                 when (selectedSection) {
                     "Home" -> HomeScreen(books, onImport = { importBooks(library, ::refresh) { notice = it } },
-                        onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
                     "Library" -> LibraryScreen(books, search, { search = it },
                         onImport = { importBooks(library, ::refresh) { notice = it } },
-                        onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
-                    "Collections" -> CollectionsScreen(books)
-                    "Reading" -> ReadingScreen(repository.recentlyOpened(),
-                        onOpen = { openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
-                    "Writing Studio" -> PlaceholderScreen("Writing Studio",
-                        "A focused space for drafts, notes, and long-form writing is planned for a later milestone.")
+                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                    "Collections" -> CollectionsScreen(books, repository)
+                    "Reading" -> ReadingScreen(books, repository,
+                        onOpen = { readerBook = it; openBook(it, library, { text, title -> readerText = text; readerTitle = title }, { notice = it }) })
+                    "Writing Studio" -> WritingStudioScreen(repository)
                 }
             }
         }
 
         readerText?.let { content ->
-            AlertDialog(
-                onDismissRequest = { readerText = null },
-                confirmButton = { TextButton(onClick = { readerText = null }) { Text("Close") } },
-                title = { Text(readerTitle) },
-                text = {
-                    Column(Modifier.width(640.dp).height(520.dp).verticalScroll(rememberScrollState())) {
-                        Text(content, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            )
+            ReaderDialog(content, readerTitle, readerBook, repository, onClose = { readerText = null })
         }
         notice?.let { message ->
             AlertDialog(
@@ -162,6 +148,16 @@ private fun openBook(book: Book, library: LibraryService, showText: (String, Str
         val file = library.open(book)
         if (book.format in setOf("TXT", "MD", "MARKDOWN")) {
             showText(Files.readString(file), book.title)
+        } else if (book.format == "EPUB") {
+            showText(EpubTextReader().read(file), book.title)
+        } else if (book.format == "FB2") {
+            showText(Fb2TextReader().read(file), book.title)
+        } else if (book.format == "PDF") {
+            showText(PdfTextReader().read(file), book.title)
+        } else if (book.format == "CBZ") {
+            CbzReaderWindow.open(file, book.title)
+        } else if (book.format == "MP3") {
+            AudiobookPlayerWindow.open(file, book.title)
         } else if (Desktop.isDesktopSupported()) {
             Desktop.getDesktop().open(file.toFile())
         } else {
@@ -170,6 +166,134 @@ private fun openBook(book: Book, library: LibraryService, showText: (String, Str
     } catch (error: Exception) {
         notify("Couldn't open this item: ${error.message ?: "Unknown error"}")
     }
+}
+
+
+@Composable
+private fun ReaderDialog(
+    content: String,
+    title: String,
+    book: Book?,
+    repository: BookRepository,
+    onClose: () -> Unit
+) {
+    val pages = remember(content) {
+        val pageSize = 3_200
+        buildList {
+            var start = 0
+            while (start < content.length) {
+                var end = (start + pageSize).coerceAtMost(content.length)
+                if (end < content.length) {
+                    val boundary = content.lastIndexOf(' ', end)
+                    if (boundary > start + pageSize / 2) end = boundary
+                }
+                add(content.substring(start, end).trim())
+                start = end
+            }
+        }.ifEmpty { listOf("") }
+    }
+    var page by remember(book?.id, content) {
+        mutableStateOf(
+            book?.let { repository.readingProgress(it.id)?.location?.removePrefix("page:")?.toIntOrNull()?.minus(1) }
+                ?.coerceIn(0, pages.lastIndex) ?: 0
+        )
+    }
+    var bookmarkLabel by remember { mutableStateOf("") }
+    var highlightText by remember { mutableStateOf("") }
+    var highlightNote by remember { mutableStateOf("") }
+    var showContents by remember { mutableStateOf(false) }
+    var bookmarks by remember(book?.id) { mutableStateOf(book?.let { repository.bookmarks(it.id) }.orEmpty()) }
+    var highlights by remember(book?.id) { mutableStateOf(book?.let { repository.highlights(it.id) }.orEmpty()) }
+    val location = "page:${page + 1}"
+    fun persistProgress() {
+        book?.let { repository.saveReadingProgress(ir.mrmabrosia.atlas.reader.ReaderProgress(
+            it.id, location, (page + 1).toDouble() / pages.size, System.currentTimeMillis()
+        )) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClick = { persistProgress(); onClose() }) { Text("Close") } },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title)
+                Text("Page ${page + 1} of ${pages.size}", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary)
+            }
+        },
+        text = {
+            Column(Modifier.width(680.dp).height(590.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box {
+                        TextButton(onClick = { showContents = true }) { Text("Contents") }
+                        DropdownMenu(expanded = showContents, onDismissRequest = { showContents = false }) {
+                            pages.forEachIndexed { index, _ ->
+                                DropdownMenuItem(text = { Text("Page ${index + 1}") }, onClick = {
+                                    page = index; showContents = false; persistProgress()
+                                })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { if (page > 0) page--; persistProgress() }, enabled = page > 0) { Text("Previous") }
+                    TextButton(onClick = { if (page < pages.lastIndex) page++; persistProgress() }, enabled = page < pages.lastIndex) { Text("Next") }
+                }
+                Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                        SelectionContainer {
+                            Text(pages[page], style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(bookmarkLabel, { bookmarkLabel = it }, Modifier.weight(1f),
+                        singleLine = true, label = { Text("Bookmark label") })
+                    Button(onClick = {
+                        if (book != null) {
+                            repository.saveBookmark(ir.mrmabrosia.atlas.domain.ReadingBookmark(
+                                UUID.randomUUID().toString(), book!!.id, location, bookmarkLabel.ifBlank { "Page ${page + 1}" }, System.currentTimeMillis()
+                            ))
+                            bookmarks = repository.bookmarks(book.id)
+                            bookmarkLabel = ""
+                        }
+                    }, enabled = book != null) { Text("Bookmark") }
+                }
+                OutlinedTextField(highlightText, { highlightText = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Selected passage to highlight (paste text)") }, maxLines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(highlightNote, { highlightNote = it }, Modifier.weight(1f),
+                        singleLine = true, label = { Text("Highlight note") })
+                    Button(onClick = {
+                        if (book != null && highlightText.isNotBlank()) {
+                            repository.saveHighlight(ir.mrmabrosia.atlas.domain.ReadingHighlight(
+                                UUID.randomUUID().toString(), book.id, location, highlightText, highlightNote, System.currentTimeMillis()
+                            ))
+                            highlights = repository.highlights(book.id)
+                            highlightText = ""; highlightNote = ""
+                        }
+                    }, enabled = book != null && highlightText.isNotBlank()) { Text("Highlight") }
+                }
+                if (bookmarks.isNotEmpty() || highlights.isNotEmpty()) {
+                    Column(Modifier.height(90.dp).verticalScroll(rememberScrollState())) {
+                        bookmarks.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { page = item.location.removePrefix("page:").toIntOrNull()?.minus(1)?.coerceIn(0, pages.lastIndex) ?: page }) {
+                                    Text("🔖 ${item.label} · ${item.location}")
+                                }
+                                TextButton(onClick = { repository.deleteBookmark(item.id); book?.let { bookmarks = repository.bookmarks(it.id) } }) { Text("Remove") }
+                            }
+                        }
+                        highlights.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.selectedText.take(70), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { repository.deleteHighlight(item.id); book?.let { highlights = repository.highlights(it.id) } }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
 }
 
 @Composable
@@ -202,26 +326,208 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun CollectionsScreen(books: List<Book>) {
-    ScreenHeader("Collections", "Your library, grouped by format for now.", null)
-    val groups = books.groupBy { it.format }.toSortedMap()
-    if (groups.isEmpty()) Text("Your collections will appear here after you add books.")
-    groups.forEach { (format, entries) ->
+private fun CollectionsScreen(books: List<Book>, repository: BookRepository) {
+    var collections by remember { mutableStateOf(repository.collections()) }
+    var name by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
+    fun refresh() { collections = repository.collections() }
+
+    ScreenHeader("Collections", "Create your own shelves and curate what belongs in each one.", null)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("${collections.size} collections", color = MaterialTheme.colorScheme.secondary)
+        Button(onClick = { showCreate = true }) { Text("＋  New collection") }
+    }
+    if (collections.isEmpty()) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(format, style = MaterialTheme.typography.titleMedium)
-                Text("${entries.size} items", color = MaterialTheme.colorScheme.secondary)
+            Text("No collections yet. Create one for a topic, project, or reading list.", Modifier.padding(22.dp))
+        }
+    }
+    collections.forEach { collection ->
+        var menuExpanded by remember(collection.id) { mutableStateOf(false) }
+        val members = repository.booksInCollection(collection.id)
+        val memberIds = members.map { it.id }.toSet()
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(collection.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${members.size} books", color = MaterialTheme.colorScheme.secondary)
+                    }
+                    TextButton(onClick = { menuExpanded = true }) { Text("Add a book") }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        books.filter { it.id !in memberIds }.forEach { book ->
+                            DropdownMenuItem(text = { Text(book.title) }, onClick = {
+                                repository.addBookToCollection(collection.id, book.id)
+                                menuExpanded = false
+                                refresh()
+                            })
+                        }
+                    }
+                    TextButton(onClick = { repository.deleteCollection(collection.id); refresh() }) { Text("Delete") }
+                }
+                members.forEach { book ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(book.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { repository.removeBookFromCollection(collection.id, book.id); refresh() }) { Text("Remove") }
+                    }
+                }
+            }
+        }
+    }
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("New collection") },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Collection name") }) },
+            confirmButton = { TextButton(onClick = { runCatching { repository.createCollection(name) }.onSuccess { name = ""; showCreate = false; refresh() } }) { Text("Create") } },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
+    }
+}
+@Composable
+private fun ReadingScreen(books: List<Book>, repository: BookRepository, onOpen: (Book) -> Unit) {
+    ScreenHeader("Reading activity", "Progress, bookmarks, and highlights stored on this device.", null)
+    if (books.isEmpty()) {
+        Text("Your reading activity will appear here after you add a book.")
+    } else {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(books, key = { it.id }) { book ->
+                val progress = repository.readingProgress(book.id)
+                val bookmarks = repository.bookmarks(book.id)
+                val highlights = repository.highlights(book.id)
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(book.title, style = MaterialTheme.typography.titleMedium)
+                                Text("${(progress?.progress ?: 0.0).times(100).toInt()}% complete · ${progress?.location ?: "Not started"}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                            }
+                            TextButton(onClick = { onOpen(book) }) { Text("Open") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("🔖 ${bookmarks.size} bookmarks", style = MaterialTheme.typography.bodySmall)
+                            Text("✦ ${highlights.size} highlights", style = MaterialTheme.typography.bodySmall)
+                        }
+                        bookmarks.forEach { mark ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${mark.label} · ${mark.location}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { repository.deleteBookmark(mark.id) }) { Text("Remove") }
+                            }
+                        }
+                        highlights.forEach { highlight ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(highlight.selectedText.take(100), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { repository.deleteHighlight(highlight.id) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ReadingScreen(recent: List<Book>, onOpen: (Book) -> Unit) {
-    ScreenHeader("Continue reading", "Pick up where you last opened a title.", null)
-    if (recent.isEmpty()) Text("Nothing here yet. Open a book from your library and it will show up here.")
-    else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(recent, key = { it.id }) { BookRow(it, onOpen) }
+private fun WritingStudioScreen(repository: BookRepository) {
+    var notes by remember { mutableStateOf(repository.notes()) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var createdAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var saved by remember { mutableStateOf(false) }
+
+    fun refresh() { notes = repository.notes() }
+    fun newNote() {
+        selectedId = UUID.randomUUID().toString()
+        title = ""
+        body = ""
+        createdAt = System.currentTimeMillis()
+        saved = false
+    }
+    fun select(note: WritingNote) {
+        selectedId = note.id
+        title = note.title
+        body = note.body
+        createdAt = note.createdAt
+        saved = true
+    }
+
+    ScreenHeader("Writing Studio", "A quiet, local space for drafts, ideas, and notes.", null)
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.width(250.dp).fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(onClick = ::newNote, modifier = Modifier.fillMaxWidth()) { Text("＋  New note") }
+            if (notes.isEmpty()) {
+                Text("Your notes stay on this device. Start with a thought, a quote, or a draft.",
+                    color = MaterialTheme.colorScheme.secondary)
+            }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(notes, key = { it.id }) { note ->
+                    Surface(
+                        onClick = { select(note) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selectedId == note.id) MaterialTheme.colorScheme.surfaceVariant
+                            else MaterialTheme.colorScheme.surface
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text(note.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            Text(note.body.lineSequence().firstOrNull().orEmpty(),
+                                color = MaterialTheme.colorScheme.secondary,
+                                style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                        }
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (selectedId == null) {
+                Text("Choose a note or create a new one.", color = MaterialTheme.colorScheme.secondary)
+            } else {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it; saved = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Title") }
+                )
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it; saved = false },
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    label = { Text("Start writing…") }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            repository.saveNote(
+                                WritingNote(
+                                    id = selectedId!!,
+                                    title = title,
+                                    body = body,
+                                    createdAt = createdAt,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                            )
+                            refresh()
+                            saved = true
+                        },
+                        enabled = title.isNotBlank()
+                    ) { Text("Save note") }
+                    if (saved) Text("Saved locally", color = MaterialTheme.colorScheme.secondary)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = {
+                        repository.deleteNote(selectedId!!)
+                        selectedId = null
+                        title = ""
+                        body = ""
+                        refresh()
+                    }) { Text("Delete") }
+                }
+            }
+        }
     }
 }
 

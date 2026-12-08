@@ -19,6 +19,8 @@ dependencies {
     implementation(compose.runtime)
 
     implementation("org.xerial:sqlite-jdbc:3.50.3.0")
+    implementation("org.apache.pdfbox:pdfbox:3.0.5")
+    implementation("javazoom:jlayer:1.0.1")
 
     testImplementation(kotlin("test"))
 }

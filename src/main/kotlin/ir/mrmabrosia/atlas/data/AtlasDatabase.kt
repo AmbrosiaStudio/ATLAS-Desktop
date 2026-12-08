@@ -85,7 +85,19 @@ class AtlasDatabase private constructor(private val databasePath: Path) {
                 )
                 statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_bookmarks_book ON bookmarks(book_id)")
                 statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_highlights_book ON highlights(book_id)")
-                statement.execute("PRAGMA user_version = 2")
+                statement.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS writing_notes (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        title TEXT NOT NULL,
+                        body TEXT NOT NULL DEFAULT '',
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_writing_notes_updated ON writing_notes(updated_at)")
+                statement.execute("PRAGMA user_version = 3")
             }
         }
     }

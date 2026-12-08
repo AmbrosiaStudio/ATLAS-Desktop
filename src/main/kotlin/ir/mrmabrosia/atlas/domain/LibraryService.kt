@@ -17,16 +17,18 @@ class LibraryService(
         val rejected = mutableListOf<String>()
 
         files.forEach { source ->
-            val extension = source.fileName.toString().substringAfterLast('.', "").lowercase()
+            val extension = source.fileName?.toString()?.substringAfterLast('.', "")?.lowercase().orEmpty()
             if (!Files.isRegularFile(source) || extension !in supportedExtensions) {
-                rejected += source.fileName.toString()
+                rejected += source.fileName?.toString() ?: source.toString()
                 return@forEach
             }
+            var destination: Path? = null
             try {
                 val id = UUID.randomUUID().toString()
                 val safeName = source.fileName.toString().replace(Regex("[^A-Za-z0-9._-]"), "_")
                 val storedName = "$id-$safeName"
-                val destination = libraryDirectory.resolve(storedName)
+                destination = libraryDirectory.resolve(storedName).normalize()
+                require(destination.startsWith(libraryDirectory.normalize())) { "Invalid destination path." }
                 Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES)
                 repository.insert(Book(
                     id = id,
@@ -38,17 +40,25 @@ class LibraryService(
                 ))
                 imported++
             } catch (_: Exception) {
-                rejected += source.fileName.toString()
+                destination?.let { runCatching { Files.deleteIfExists(it) } }
+                rejected += source.fileName?.toString() ?: source.toString()
             }
         }
         return ImportResult(imported, rejected)
     }
 
-    fun resolve(book: Book): Path = libraryDirectory.parent.resolve(book.relativePath).normalize()
+    fun resolve(book: Book): Path {
+        val root = libraryDirectory.toAbsolutePath().normalize()
+        val resolved = root.parent.resolve(book.relativePath).toAbsolutePath().normalize()
+        require(resolved.startsWith(root)) { "The stored library path is invalid." }
+        require(Files.isRegularFile(resolved)) { "The imported file is missing." }
+        return resolved
+    }
 
     fun open(book: Book): Path {
+        val file = resolve(book)
         repository.markOpened(book.id)
-        return resolve(book)
+        return file
     }
 
     data class ImportResult(val imported: Int, val rejected: List<String>)

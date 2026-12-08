@@ -10,6 +10,13 @@ data class Book(
     val lastOpenedAt: Long? = null
 )
 
+data class Collection(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val bookCount: Int = 0
+)
+
 interface BookRepository {
     fun all(): List<Book>
     fun search(query: String): List<Book>
@@ -17,4 +24,11 @@ interface BookRepository {
     fun markOpened(id: String)
     fun recentlyOpened(limit: Int = 8): List<Book>
     fun count(): Int
+
+    fun collections(): List<Collection>
+    fun createCollection(name: String): Collection
+    fun deleteCollection(id: String)
+    fun addBookToCollection(collectionId: String, bookId: String)
+    fun removeBookFromCollection(collectionId: String, bookId: String)
+    fun booksInCollection(collectionId: String): List<Book>
 }

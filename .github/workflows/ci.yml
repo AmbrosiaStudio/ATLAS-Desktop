@@ -44,6 +44,18 @@ jobs:
           if ($msi.Length -lt 20MB) { throw "MSI is unexpectedly small ($($msi.Length) bytes)." }
           Write-Host "Verified MSI: $($msi.FullName) ($([math]::Round($msi.Length / 1MB, 1)) MB)"
 
+      - name: Smoke-test MSI install and uninstall
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem "build/compose/binaries/main/msi/*.msi" | Select-Object -First 1).FullName
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
+          if ($install.ExitCode -notin @(0, 3010)) { throw "MSI install failed with exit code $($install.ExitCode)." }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Filter "ATLAS.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "ATLAS.exe was not found in the per-user install directory." }
+          Write-Host "Installed executable: $($exe.FullName)"
+          $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
+          if ($uninstall.ExitCode -notin @(0, 3010)) { throw "MSI uninstall failed with exit code $($uninstall.ExitCode)." }
+
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:

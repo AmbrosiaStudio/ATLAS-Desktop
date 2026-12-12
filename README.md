@@ -7,6 +7,7 @@ ATLAS Desktop is the Windows-first desktop companion to ATLAS for Android. It ha
 ## Current capabilities
 
 - Compose Desktop shell with monochrome light/dark themes and persisted local theme preference.
+- Six low-glare reading palettes (Paper, Sepia, Sage Mist, Charcoal, Dusk Blue, AMOLED) with persisted reader theme and font-size controls.
 - SQLite catalogue with additive, startup-safe schema creation; existing `.atlas/atlas.db` and imported library paths are preserved.
 - Multi-file import with duplicate-safe generated storage names, metadata extraction for EPUB/FB2, and rollback of copied files when catalogue insertion fails.
 - Real user-created collections with add/remove/delete operations.

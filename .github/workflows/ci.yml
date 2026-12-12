@@ -50,11 +50,24 @@ jobs:
           $msi = (Get-ChildItem "build/compose/binaries/main/msi/*.msi" | Select-Object -First 1).FullName
           $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
           if ($install.ExitCode -notin @(0, 3010)) { throw "MSI install failed with exit code $($install.ExitCode)." }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Filter "ATLAS.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw "ATLAS.exe was not found in the per-user install directory." }
-          Write-Host "Installed executable: $($exe.FullName)"
+          $uninstallEntries = @(
+            Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+            Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+          )
+          $installed = $uninstallEntries | Where-Object { $_.DisplayName -like "*ATLAS*" } | Select-Object -First 1
+          if (-not $installed) { throw "MSI returned success but ATLAS was not registered as an installed application." }
+          Write-Host "Installed product: $($installed.DisplayName) $($installed.DisplayVersion)"
+          if ($installed.InstallLocation -and (Test-Path $installed.InstallLocation)) {
+            Get-ChildItem $installed.InstallLocation -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "Installed executable: $($_.FullName)" }
+          }
           $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
           if ($uninstall.ExitCode -notin @(0, 3010)) { throw "MSI uninstall failed with exit code $($uninstall.ExitCode)." }
+          Start-Sleep -Seconds 2
+          $remaining = @(
+            Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+            Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+          ) | Where-Object { $_.DisplayName -like "*ATLAS*" }
+          if ($remaining) { throw "ATLAS uninstall left an Add/Remove Programs entry behind." }
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4

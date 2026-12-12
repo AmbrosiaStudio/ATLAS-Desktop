@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.TextFieldValue
 import ir.mrmabrosia.atlas.data.AtlasInterchangePackage
 import ir.mrmabrosia.atlas.domain.Book
@@ -228,6 +229,10 @@ private fun ReaderDialog(
     var showContents by remember { mutableStateOf(false) }
     var bookmarks by remember(book?.id) { mutableStateOf(book?.let { repository.bookmarks(it.id) }.orEmpty()) }
     var highlights by remember(book?.id) { mutableStateOf(book?.let { repository.highlights(it.id) }.orEmpty()) }
+    var readingTheme by remember(book?.id) { mutableStateOf(AtlasReadingTheme.fromKey(AtlasPreferences.readingTheme())) }
+    var readerFontSize by remember(book?.id) { mutableStateOf(AtlasPreferences.readerFontSize()) }
+    var showThemeMenu by remember { mutableStateOf(false) }
+    val readerPalette = readingTheme.palette
     val location = "page:${page + 1}"
     fun persistProgress() {
         book?.let { repository.saveReadingProgress(ir.mrmabrosia.atlas.reader.ReaderProgress(
@@ -237,6 +242,9 @@ private fun ReaderDialog(
 
     AlertDialog(
         onDismissRequest = onClose,
+        containerColor = readerPalette.surface,
+        titleContentColor = readerPalette.text,
+        textContentColor = readerPalette.secondary,
         confirmButton = { TextButton(onClick = { persistProgress(); onClose() }) { Text("Close") } },
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -248,6 +256,29 @@ private fun ReaderDialog(
         text = {
             Column(Modifier.width(680.dp).height(590.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box {
+                        TextButton(onClick = { showThemeMenu = true }) { Text(readingTheme.label) }
+                        DropdownMenu(expanded = showThemeMenu, onDismissRequest = { showThemeMenu = false }) {
+                            AtlasReadingTheme.entries.forEach { theme ->
+                                DropdownMenuItem(
+                                    text = { Text(theme.label) },
+                                    onClick = {
+                                        readingTheme = theme
+                                        AtlasPreferences.setReadingTheme(theme.name)
+                                        showThemeMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    TextButton(
+                        onClick = { readerFontSize = (readerFontSize - 1).coerceAtLeast(14); AtlasPreferences.setReaderFontSize(readerFontSize) },
+                        enabled = readerFontSize > 14
+                    ) { Text("A−") }
+                    TextButton(
+                        onClick = { readerFontSize = (readerFontSize + 1).coerceAtMost(28); AtlasPreferences.setReaderFontSize(readerFontSize) },
+                        enabled = readerFontSize < 28
+                    ) { Text("A+") }
                     androidx.compose.foundation.layout.Box {
                         TextButton(onClick = { showContents = true }) { Text("Contents") }
                         DropdownMenu(expanded = showContents, onDismissRequest = { showContents = false }) {
@@ -272,14 +303,18 @@ private fun ReaderDialog(
                     TextButton(onClick = { if (page > 0) page--; persistProgress() }, enabled = page > 0) { Text("Previous") }
                     TextButton(onClick = { if (page < pages.lastIndex) page++; persistProgress() }, enabled = page < pages.lastIndex) { Text("Next") }
                 }
-                Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = readerPalette.background)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp)) {
                         BasicTextField(
                             value = selectedReaderText,
                             onValueChange = { selectedReaderText = it },
                             readOnly = true,
                             modifier = Modifier.fillMaxWidth(),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = readerPalette.text,
+                                fontSize = readerFontSize.sp,
+                                lineHeight = (readerFontSize * 1.65f).sp
+                            )
                         )
                     }
                 }
@@ -327,7 +362,7 @@ private fun ReaderDialog(
                         }
                         highlights.forEach { item ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(item.selectedText.take(70), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(item.selectedText.take(70), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = readerPalette.text)
                                 TextButton(onClick = { repository.deleteHighlight(item.id); book?.let { highlights = repository.highlights(it.id) } }) { Text("Remove") }
                             }
                         }

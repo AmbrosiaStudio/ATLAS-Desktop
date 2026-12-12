@@ -41,6 +41,11 @@ compose.desktop {
 
             windows {
                 menuGroup = "Ambrosia Studio"
+                // Install into the current user's profile; do not require elevation.
+                perUserInstall = true
+                dirChooser = true
+                menu = true
+                shortcut = true
                 upgradeUuid = "9B5C9B2B-5D0A-4F85-9A44-0D45B4A21C71"
             }
         }

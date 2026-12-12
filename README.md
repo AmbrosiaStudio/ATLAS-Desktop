@@ -28,6 +28,14 @@ ATLAS Desktop is the Windows-first desktop companion to ATLAS for Android. It ha
 - SQLite (local catalogue)
 - Windows MSI distribution
 
+## Install on Windows
+
+1. Download the latest **ATLAS-Desktop-Windows-MSI** asset from [GitHub Releases](https://github.com/AmbrosiaStudio/ATLAS-Desktop/releases).
+2. Open the `.msi` file and follow the installer. The package is configured for a per-user installation and should not require administrator elevation.
+3. Launch **ATLAS** from the Start menu.
+
+The installer bundles the application runtime. JDK and Gradle are only needed when building from source.
+
 ## Run locally
 
 Use JDK 17 or newer and Gradle 9.2.1:

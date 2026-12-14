@@ -57,6 +57,89 @@ jobs:
           $installed = $uninstallEntries | Where-Object { $_.DisplayName -like "*ATLAS*" } | Select-Object -First 1
           if (-not $installed) { throw "MSI returned success but ATLAS was not registered as an installed application." }
           Write-Host "Installed product: $($installed.DisplayName) $($installed.DisplayVersion)"
+          $exePath = $installed.DisplayIcon
+          if ($exePath) {
+            $exePath = ($exePath -replace '^"', '' -replace '".*          if ($installed.InstallLocation -and (Test-Path $installed.InstallLocation)) {
+            Get-ChildItem $installed.InstallLocation -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "Installed executable: $($_.FullName)" }
+          }
+          $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
+          if ($uninstall.ExitCode -notin @(0, 3010)) { throw "MSI uninstall failed with exit code $($uninstall.ExitCode)." }
+          Start-Sleep -Seconds 2
+          $remaining = @(
+            Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+            Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+          ) | Where-Object { $_.DisplayName -like "*ATLAS*" }
+          if ($remaining) { throw "ATLAS uninstall left an Add/Remove Programs entry behind." }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-Desktop-Windows-MSI
+          path: build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: build/compose/binaries/main/msi/*.msi
+, '' -replace ',\d+          if ($installed.InstallLocation -and (Test-Path $installed.InstallLocation)) {
+            Get-ChildItem $installed.InstallLocation -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "Installed executable: $($_.FullName)" }
+          }
+          $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
+          if ($uninstall.ExitCode -notin @(0, 3010)) { throw "MSI uninstall failed with exit code $($uninstall.ExitCode)." }
+          Start-Sleep -Seconds 2
+          $remaining = @(
+            Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+            Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
+          ) | Where-Object { $_.DisplayName -like "*ATLAS*" }
+          if ($remaining) { throw "ATLAS uninstall left an Add/Remove Programs entry behind." }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-Desktop-Windows-MSI
+          path: build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: build/compose/binaries/main/msi/*.msi
+, '')
+          }
+          if (-not $exePath -or -not (Test-Path $exePath)) {
+            $installRoot = $installed.InstallLocation
+            if ($installRoot -and (Test-Path $installRoot)) {
+              $exePath = Get-ChildItem $installRoot -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -notmatch 'uninstall|unins' } |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          if (-not $exePath -or -not (Test-Path $exePath)) {
+            throw "Could not locate the installed ATLAS application executable."
+          }
+          Write-Host "Launching packaged application without a JDK on PATH: $exePath"
+          $runtimePath = "$env:SystemRoot\System32;$env:SystemRoot"
+          $app = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path $exePath) -PassThru -Environment @{
+            PATH = $runtimePath
+            JAVA_HOME = ""
+            JDK_HOME = ""
+          }
+          Start-Sleep -Seconds 8
+          $app.Refresh()
+          if ($app.HasExited) {
+            throw "ATLAS exited during its startup smoke test without a system JDK."
+          }
+          Stop-Process -Id $app.Id -Force
+          Write-Host "Verified: packaged ATLAS launched without relying on a system JDK."
           if ($installed.InstallLocation -and (Test-Path $installed.InstallLocation)) {
             Get-ChildItem $installed.InstallLocation -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "Installed executable: $($_.FullName)" }
           }
